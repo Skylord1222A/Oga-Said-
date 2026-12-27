@@ -1,0 +1,39 @@
+# Audio: voice notes and synthesized test clips never go into git
+tests/audio/*
+!tests/audio/.gitkeep
+tests/audio-real/
+*.wav
+*.mp3
+*.m4a
+*.ogg
+*.oga
+*.opus
+*.webm
+*.flac
+*.aac
+
+# Gateway URLs / any environment files stay out of the repo (no keys, ever)
+.env
+.env.*
+*.env
+service.env
+*.key
+*.pem
+
+# Local databases never go into git
+*.sqlite
+*.sqlite3
+*.db
+
+# Kill-test outputs and local runs
+runs/
+
+# Core app data (SQLite DB, uploaded voice notes) stays local / in the Sprite
+data/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/

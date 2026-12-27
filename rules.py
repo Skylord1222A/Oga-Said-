@@ -1,0 +1,177 @@
+"""Deterministic decision rules for Oga Said.
+
+The model only extracts fields (item, quantity, quantity_type, unit, ...).
+This module -- plain code -- decides MORE_OF_ITEM / NEW_ITEM / IN_SCOPE /
+UNSURE and computes money in integer kobo. Extra keys from the model are
+ignored; only item, quantity, quantity_type and unit affect the decision.
+"""
+from __future__ import annotations
+
+from decimal import Decimal
+
+import compare
+from money import MoneyError, format_kobo, parse_qty, qty_text, qty_times_rate_kobo
+
+MORE_OF_ITEM = "MORE_OF_ITEM"
+NEW_ITEM = "NEW_ITEM"
+IN_SCOPE = "IN_SCOPE"
+UNSURE = "UNSURE"
+DECISIONS = (MORE_OF_ITEM, NEW_ITEM, IN_SCOPE, UNSURE)
+QUANTITY_TYPES = ("additional", "total", "unknown")
+
+_NUMBER_WORDS = {
+    "one": "1", "two": "2", "three": "3", "four": "4", "five": "5", "six": "6",
+    "seven": "7", "eight": "8", "nine": "9", "ten": "10", "eleven": "11",
+    "twelve": "12", "thirteen": "13", "fourteen": "14", "fifteen": "15",
+    "sixteen": "16", "seventeen": "17", "eighteen": "18", "nineteen": "19",
+    "twenty": "20",
+}
+
+_UNIT_ALIASES = {
+    "pc": "piece", "pcs": "piece", "piece": "piece",
+    "nos": "no", "no": "no", "num": "no",
+    "sqm": "m2", "m2": "m2", "squaremetre": "m2", "squaremeter": "m2",
+    "cum": "m3", "m3": "m3", "cubicmetre": "m3",
+    "kgs": "kg", "kilogram": "kg", "kilograms": "kg",
+    "ton": "tonne", "tons": "tonne", "tonnes": "tonne",
+}
+
+
+def _clean_text(value):
+    if value is None:
+        return None
+    text = str(value).strip()
+    return text or None
+
+
+def _numbers_as_digits(text):
+    return " ".join(_NUMBER_WORDS.get(token, token) for token in compare.normalize_text(text))
+
+
+def item_matches_line(item, line_description) -> bool:
+    if compare.item_matches(item, line_description):
+        return True
+    return compare.item_matches(_numbers_as_digits(item), _numbers_as_digits(line_description))
+
+
+def _norm_unit(unit) -> str:
+    text = " ".join(compare.normalize_text(unit))
+    return _UNIT_ALIASES.get(text, text)
+
+
+def _result(decision, reason, *, matched_line=None, billable_qty=None, unit_rate_kobo=None,
+            amount_kobo=None, sendable=False, notes=None) -> dict:
+    return {
+        "decision": decision,
+        "reason": reason,
+        "notes": list(notes or []),
+        "matched_line_no": matched_line["line_no"] if matched_line else None,
+        "matched_description": matched_line["description"] if matched_line else None,
+        "billable_qty": qty_text(billable_qty) if billable_qty is not None else None,
+        "unit_rate_kobo": unit_rate_kobo,
+        "amount_kobo": amount_kobo,
+        "sendable": bool(sendable),
+    }
+
+
+def decide(extraction: dict, boq_lines: list[dict]) -> dict:
+    """Decide the category for one extraction against the project's BOQ lines."""
+    item = _clean_text(extraction.get("item"))
+    unit = _clean_text(extraction.get("unit"))
+    qtype = str(extraction.get("quantity_type") or "").strip().lower()
+    if qtype not in QUANTITY_TYPES:
+        qtype = "unknown"
+    raw_qty = extraction.get("quantity")
+
+    if item is None:
+        return _result(UNSURE, "no item was recognised in the note; nothing to price")
+
+    matches = [line for line in boq_lines if item_matches_line(item, line["description"])]
+
+    if raw_qty is None:
+        if matches:
+            return _result(UNSURE, "item %r is in the BOQ, but no quantity was said" % item)
+        return _result(UNSURE, "item %r is not in the BOQ and no quantity was said" % item)
+
+    try:
+        qty = parse_qty(raw_qty)
+    except MoneyError:
+        return _result(UNSURE, "quantity %r is not a positive number" % (raw_qty,))
+
+    if not matches:
+        return _result(
+            NEW_ITEM,
+            "item %r is not in this project's BOQ; %s %s needs a unit rate from the builder"
+            % (item, qty_text(qty), unit or "units"),
+            billable_qty=qty,
+            notes=["New item: the builder must set a unit rate before this can be sent."],
+        )
+
+    if len(matches) > 1:
+        line_numbers = ", ".join(str(line["line_no"]) for line in matches[:6])
+        return _result(
+            UNSURE,
+            "item %r matches %d BOQ lines (line %s); ambiguous, ask which one"
+            % (item, len(matches), line_numbers),
+        )
+
+    line = matches[0]
+    line_qty = line["qty"] if isinstance(line["qty"], Decimal) else Decimal(str(line["qty"]))
+    unit_amount = format_kobo(line["rate_kobo"])
+
+    if unit is not None and line.get("unit") and _norm_unit(unit) != _norm_unit(line["unit"]):
+        return _result(
+            UNSURE,
+            "unit mismatch: the note says %r but BOQ line %d is priced per %r"
+            % (unit, line["line_no"], line["unit"]),
+            matched_line=line,
+        )
+
+    if qtype == "unknown":
+        return _result(
+            UNSURE,
+            "quantity type unclear: the note does not say whether %s %s is extra or the total"
+            % (qty_text(qty), line["unit"]),
+            matched_line=line,
+        )
+
+    if qtype == "additional":
+        amount = qty_times_rate_kobo(qty, line["rate_kobo"])
+        return _result(
+            MORE_OF_ITEM,
+            "extra %s %s on top of BOQ line %d (%s) at %s each"
+            % (qty_text(qty), line["unit"], line["line_no"], line["description"], unit_amount),
+            matched_line=line,
+            billable_qty=qty,
+            unit_rate_kobo=line["rate_kobo"],
+            amount_kobo=amount,
+            sendable=True,
+        )
+
+    # qtype == "total"
+    if qty <= line_qty:
+        return _result(
+            IN_SCOPE,
+            "stated total %s %s is within the contracted BOQ quantity %s on line %d; no extra cost"
+            % (qty_text(qty), line["unit"], qty_text(line_qty), line["line_no"]),
+            matched_line=line,
+            billable_qty=Decimal("0"),
+            amount_kobo=0,
+        )
+    excess = qty - line_qty
+    amount = qty_times_rate_kobo(excess, line["rate_kobo"])
+    return _result(
+        MORE_OF_ITEM,
+        "stated total %s %s exceeds contracted BOQ quantity %s on line %d by %s; excess priced at %s each"
+        % (qty_text(qty), line["unit"], qty_text(line_qty), line["line_no"], qty_text(excess), unit_amount),
+        matched_line=line,
+        billable_qty=excess,
+        unit_rate_kobo=line["rate_kobo"],
+        amount_kobo=amount,
+        sendable=True,
+    )
+
+
+def price_new_item(billable_qty, unit_rate_kobo: int) -> int:
+    """Amount in kobo for a NEW_ITEM once the builder sets the unit rate."""
+    return qty_times_rate_kobo(parse_qty(billable_qty), unit_rate_kobo)
