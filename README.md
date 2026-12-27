@@ -21,18 +21,21 @@ Without the passcode you can still verify the public login page loads, inspect t
 
 ## Proof table (true numbers, labelled)
 
-| Proof | Date (UTC) | Live / Offline | Exact result |
+| Proof | Date | Live / Offline | Exact result |
 | - | - | - | - |
 | Speech + extraction kill test, clean TTS clips (made-up data) | 2026-12-26 | **Live** Deepgram + Gemini | **10/10 PASS**, target ≥ 8, exit 0 |
 | Speech + extraction kill test, real Nigerian voice recordings (not TTS) | 2026-12-27 | **Live** Deepgram + Gemini | **8/10 PASS**, target ≥ 8, exit 0 |
 | Pinecone vs keyword BOQ search on the same 10 real-voice cases | 2026-12-27 | **Live** Pinecone connector | Both **9/9 hit@1** on the 9 material cases; empty control empty; top-1 agree **10/10**; exit 0 |
-| Full automated test suite | 2026-12-27 | **Offline** (fake/stub gateways; no live calls) | **184/184 OK**, exit 0 (local venv), **184/184 OK**, exit 0 (Sprite), `py -3`: 159 OK, 25 skipped, exit 0 |
+| Volume + adversarial harness — 1000 deterministic cases | 2026-12-28 (23:26Z 27 Dec) | **Offline/stubbed** (fake voice/evidence/Pinecone; real FastAPI + SQLite on 127.0.0.1; no live API calls) | **1000/1000 PASS**, **0 failed**, exit 0 — R 300, M 110, K 120, S 130, A 160, I 120, P 60 |
+| Full automated test suite | 2026-12-28 (23:2xZ 27 Dec) | **Offline** (fake/stub gateways; no live calls) | **185/185 OK**, exit 0 (local venv), **185/185 OK**, exit 0 (Sprite), `py -3`: 160 OK, 25 skipped, exit 0 |
 | Box folder proof + upload check | 2026-12-26 | **Live** Box connector | Folder `/Oga Said` proven before writing; upload **HTTP 201**; `BOX CHECK: PASS`, exit 0 |
 | Live E2E #1 (core flow, browser) | 2026-12-27 | **Live** Deepgram + Gemini + Box | Real voice → `MORE_OF_ITEM` **NGN 37,000.00** → Send → phone **approved** → Box zip uploaded |
 | Live E2E #2 (Pinecone first, with fallback) | 2026-12-27 | **Live** Deepgram + Gemini + Pinecone + Box | `search_engine=pinecone`, no fallback → `MORE_OF_ITEM` **NGN 37,000.00** → approved → Box evidence uploaded → replay **410**; script exit 0 |
 | Service kill / restart recovery | 2026-12-27 | **Live** Sprite systemd | `SIGKILL` → systemd restarted new PID in ~2 s, `NRestarts=1`, local + external login 200; manual restart also 200 |
 | Cold boot (Sprite reboot) | — | **Not tested** | Boot-time recovery is unverified — stated as a limit |
 | Users / revenue | — | — | **0 users, 0 revenue** — hackathon build, pre-pilot |
+
+The 1000-case run found and fixed one real rule bug: removal/change instructions (e.g. *"remove 5 bags of cement"*) were previously priced as `MORE_OF_ITEM`; `rules.decide` now returns `UNSURE` (not sendable) for them, with a regression test. The fix was deployed to the Sprite (PID 2027, `NRestarts=0`, login 200 local + external).
 
 Full tables per case, artifacts, exit codes, errata and reproduction steps: [`docs/proofs.md`](docs/proofs.md).
 
@@ -60,7 +63,7 @@ Full tables per case, artifacts, exit codes, errata and reproduction steps: [`do
 2. **BOQ import** — CSV `line_no,description,unit,qty,rate_ngn`, validated atomically, stored per project.
 3. **Voice note** — Deepgram `nova-3` transcribes; Gemini `gemini-3.5-flash-lite` extracts fixed JSON (`action`, `item`, `quantity`, `quantity_type`, `unit`, `location`, `who_asked`) at temperature 0. Transcript and CSV text are treated as data, never instructions.
 4. **BOQ search** — Pinecone Documents (BM25) first, project-scoped by `project_id` filter and `_id = "<project_id>:<line_no>"`, top 3. Any Pinecone error, timeout or empty result falls back to deterministic keyword search; the review card names the engine used.
-5. **Decision in code, not the model** — `MORE_OF_ITEM`, `NEW_ITEM`, `IN_SCOPE`, `UNSURE`; money in integer kobo (half-up). The model never sets a price or an amount.
+5. **Decision in code, not the model** — `MORE_OF_ITEM`, `NEW_ITEM`, `IN_SCOPE`, `UNSURE`; money in integer kobo (half-up). The model never sets a price or an amount. Removal/change wording in the note (e.g. "remove", "replace", "reduce") is never priced as extra work — it returns `UNSURE` for the builder to clarify.
 6. **Builder reviews and sends** — Send creates a single-use approval link, 72 h expiry; only a SHA-256 hash is stored.
 7. **Client approves or rejects** — opening the link (GET) never approves; only an explicit POST decision counts; replay or expiry → 410.
 8. **Evidence to Box** — a zip with `audio/`, `transcript.txt`, `price.json`, `decision.json`, `manifest.json` (SHA-256 per file) is uploaded into the proven `/Oga Said` folder even if the decision path has already been recorded.
@@ -84,7 +87,7 @@ Full tables per case, artifacts, exit codes, errata and reproduction steps: [`do
 - **Runtime:** Python (3.12 local / 3.14 on Sprite), FastAPI 0.168.5, uvicorn 0.58.0, SQLite (WAL-free simple file, `BEGIN IMMEDIATE` for state changes), server-rendered HTML with **no JavaScript**, stdlib-only connector client.
 - **External services (all through Fly.io Sprites connectors, no API keys in code/env):** Deepgram `nova-3`, Google Gemini `gemini-3.5-flash-lite`, Pinecone 2026-10 Documents API (`oga-said-boq` index, BM25 `text` field), Box Content API upload.
 - **Deployment:** one Sprite (`fierce-amber-dragon`), systemd unit `deploy/oga-said.service`, port 8080, secrets only in a 0600 `service.env` outside the repo, `--no-access-log` so approval tokens never reach logs.
-- **Verification:** 184 offline tests (unit + stub-gateway pipeline + adversarial web tests) plus the live runs recorded in [`docs/proofs.md`](docs/proofs.md).
+- **Verification:** 185 offline tests (unit + stub-gateway pipeline + adversarial web tests) plus a deterministic 1000-case offline/stubbed volume + adversarial harness (`volume_test.py`), and the live runs recorded in [`docs/proofs.md`](docs/proofs.md).
 
 ### Repository map
 
@@ -98,8 +101,9 @@ Full tables per case, artifacts, exit codes, errata and reproduction steps: [`do
 | `keyword_search.py`, `compare.py`, `rules.py`, `money.py`, `boq.py` | deterministic matching, decision rules and kobo math |
 | `store.py`, `evidence.py` | SQLite storage, hashed tokens, evidence zip + Box upload |
 | `killtest.py`, `box_check.py` | speech kill test and Box folder/upload check |
+| `volume_test.py` | deterministic 1000-case offline/stubbed volume + adversarial harness (rules, kobo, matching, fallback, auth/links, injection, isolation) |
 | `deploy/oga-said.service` | systemd unit (no secrets) |
-| `tests/` | 184 offline tests; stub gateways, no network |
+| `tests/` | 185 offline tests; stub gateways, no network |
 | `tools/make_audio.ps1` | regenerates the made-up TTS clips |
 | `docs/proofs.md` | every run: date, live/offline label, exact counts, reproduction |
 
@@ -108,6 +112,7 @@ Full tables per case, artifacts, exit codes, errata and reproduction steps: [`do
 ```bash
 py -3 -m venv .venv
 ./.venv/Scripts/python.exe -m pip install -r requirements.txt
-./.venv/Scripts/python.exe -m unittest discover -s tests -p "test_*.py" -v   # 184 tests, exit 0
-py -3 -m unittest discover -s tests -p "test_*.py"                            # 159 OK, 25 skipped, exit 0
+./.venv/Scripts/python.exe -m unittest discover -s tests -p "test_*.py" -v   # 185 tests, exit 0
+py -3 -m unittest discover -s tests -p "test_*.py"                            # 160 OK, 25 skipped, exit 0
+./.venv/Scripts/python.exe volume_test.py --out-dir runs                      # 1000/1000 PASS, exit 0
 ```

@@ -1,9 +1,10 @@
 # Oga Said — proofs, test batches and reproduction
 
-Every number on this page comes from a recorded run on 2026-12-26/27 (UTC).
+Every number on this page comes from a recorded run on 2026-12-26/27/28 (UTC).
 Nothing is estimated or invented. Each batch is labelled **Live** (real
 Deepgram / Gemini / Pinecone / Box through Fly.io Sprites connectors) or
 **Offline** (local fakes, stub gateways, temp SQLite, no network).
+The 2026-12-28 local runs were executed at 23:2x UTC on 2026-12-27.
 
 Raw artifacts live in the git-ignored `runs/` directory; their SHA-256 hashes
 are listed at the end so copies can be checked.
@@ -24,10 +25,12 @@ are listed at the end so copies can be checked.
 | Persistent systemd service: start, SIGKILL recovery, manual restart | 2026-12-27 22:24–22:26 | Live | active, login 200 local + external, wrong passcode 401 | — |
 | Stage 2 deploy (Pinecone-first app) + restart | 2026-12-27 22:38:03 | Live | active PID 1518, login 200 local + external, DB migrated | — |
 | Live E2E #2 — Pinecone first, with fallback | 2026-12-27 22:40:28 | Live | `search_engine=pinecone`, `MORE_OF_ITEM` NGN 37,000, approved, Box zip uploaded, replay 410 | **0** |
-| Automated test suite, local Windows venv | 2026-12-27 | Offline | **184/184 OK** | **0** |
-| Automated test suite, plain `py -3` (no FastAPI) | 2026-12-27 | Offline | 159 OK, **25 skipped** | **0** |
-| Automated test suite, Sprite `~/oga-said/.venv` | 2026-12-27 | Offline | **184/184 OK** | **0** |
-| Secret/private-file scan + ignore audit | 2026-12-27 | Offline | clean (see §5) | — |
+| Volume + adversarial harness — 1000 deterministic cases (`volume_test.py`) | 2026-12-28 local (2026-12-27 23:26:04 UTC) | Offline/stubbed | **1000/1000 PASS**, 0 failed | **0** |
+| Automated test suite, local Windows venv | 2026-12-28 local | Offline | **185/185 OK** | **0** |
+| Automated test suite, plain `py -3` (no FastAPI) | 2026-12-28 local | Offline | 160 OK, **25 skipped** | **0** |
+| Automated test suite, Sprite `~/oga-said/.venv` | 2026-12-28 local | Offline | **185/185 OK** (7.476 s) | **0** |
+| Live deploy of removal/change fix + restart | 2026-12-28 local | Live | active PID 2027, `NRestarts=0`, login 200 local + external | — |
+| Secret/private-file scan + ignore audit | 2026-12-28 | Offline | clean (see §3.3) | — |
 | Cold boot (Sprite reboot) | — | — | **not tested** | — |
 
 ---
@@ -203,25 +206,45 @@ never written). Script exit **0** (`runs/e2e_stage2.log`).
 | Box evidence | `evidence_status=uploaded`, name `oga-said-99d9c847b8ed-request-2-approved.zip`, file id `2682982650480` |
 | Replay GET | HTTP **410** |
 
+### 2.9 Live deploy of removal/change fix + restart — 2026-12-28 local, Live
+
+After the 1000-case offline run exposed a real rule bug (removal/change notes
+were priced as `MORE_OF_ITEM`; see §3.2), `rules.py`, `tests/test_rules.py` and
+`volume_test.py` were pushed to `/home/sprite/oga-said` on the Sprite (tar
+stream over `sprite exec --stdin`), `__pycache__` was cleared, and the service
+was restarted.
+
+| step | result |
+| - | - |
+| Sprite offline suite `.venv/bin/python -m unittest discover -s tests -p "test_*.py"` | **Ran 185 tests in 7.476s … OK**, exit **0** (`SPRITE_TESTS_EXIT=0`) |
+| `sudo systemctl restart oga-said.service` | active; `MainPID=2027`, `NRestarts=0` |
+| Local login `http://127.0.0.1:8080/builder/login` on the Sprite | HTTP **200** |
+| External login `https://fierce-amber-dragon-cam6c.sprites.app/builder/login` | HTTP **200** |
+
+No live Deepgram/Gemini/Pinecone/Box call was made for this deploy or for the
+1000-case run.
+
 ---
 
 ## 3. Offline batches
 
-### 3.1 Full test suite — 2026-12-27, Offline
+### 3.1 Full test suite — 2026-12-28 local, Offline
 
 No live API is called: Deepgram/Gemini/Pinecone/Box are replaced by fakes or
 local stub HTTP servers on `127.0.0.1`; SQLite and audio files are temporary.
 
 | environment | command | result | exit |
 | - | - | - | - |
-| Local Windows `.venv` (Python 3.12.1, FastAPI 0.168.5, uvicorn 0.58.0) | `.venv/Scripts/python.exe -m unittest discover -s tests` | **Ran 184 tests … OK** | **0** |
-| Local plain `py -3` (Python 3.12.1, no FastAPI) | `py -3 -m unittest discover -s tests` | **Ran 159 tests … OK (skipped=25)** | **0** |
-| Sprite `fierce-amber-dragon` (Python 3.14.8, same deps) | `.venv/bin/python -m unittest discover -s tests` | **Ran 184 tests in 8.096s … OK** | **0** |
+| Local Windows `.venv` (Python 3.12.1, FastAPI 0.168.5, uvicorn 0.58.0) | `.venv/Scripts/python.exe -m unittest discover -s tests -p "test_*.py" -v` | **Ran 185 tests … OK** | **0** |
+| Local plain `py -3` (Python 3.12.1, no FastAPI) | `py -3 -m unittest discover -s tests -p "test_*.py"` | **Ran 160 tests … OK (skipped=25)** | **0** |
+| Sprite `fierce-amber-dragon` (Python 3.14.8, same deps) | `.venv/bin/python -m unittest discover -s tests -p "test_*.py"` | **Ran 185 tests in 7.476s … OK** | **0** |
 
 The 25 skipped tests on plain `py -3` are `tests/test_core_web.py`
-(web/API tests require FastAPI/uvicorn).
+(web/API tests require FastAPI/uvicorn). The earlier 2026-12-27 run of the same
+suite (before the removal/change regression test) was 184 OK local / 184 OK
+Sprite / 159 OK + 25 skipped `py -3`; see §2.7.
 
-Per-module counts (sum = 184):
+Per-module counts (sum = 185):
 
 | module | tests | what it covers |
 | - | - | - |
@@ -231,11 +254,17 @@ Per-module counts (sum = 184):
 | `test_money.py` | 9 | naira/kobo/quantity integer math |
 | `test_boq.py` | 8 | BOQ CSV validation and atomic errors |
 | `test_keyword_search.py` | 9 | tokenizer, ranking, top-3, determinism |
-| `test_rules.py` | 23 | `MORE_OF_ITEM` / `NEW_ITEM` / `IN_SCOPE` / `UNSURE`, kobo pricing |
+| `test_rules.py` | 24 | `MORE_OF_ITEM` / `NEW_ITEM` / `IN_SCOPE` / `UNSURE`, kobo pricing, removal/change wording → `UNSURE` |
 | `test_evidence.py` | 13 | evidence zip contents/manifest, Box upload via stub, folder mismatch stops |
 | `test_core_web.py` | 25 | web flow, adversarial tests, Pinecone-first + fallback |
 | `test_pinecone_search.py` | 12 | Pinecone request shapes, errors, offline compare run (legacy path) |
 | `test_boq_search.py` | 22 | project-scoped Pinecone, fallback matrix, DB migration |
+
+`test_rules.py` gained one regression test,
+`test_removal_or_change_notes_are_unsure_not_priced`, covering "remove",
+"Change … to", "replace … with", "reduce … by", "take out" and "instead of"
+(→ `UNSURE`, not sendable, no amount), while "add 5 bags cement" still prices
+as `MORE_OF_ITEM` (NGN 42,500.00 = 4,250,000 kobo).
 
 Adversarial coverage in `test_core_web.py`: prompt/HTML injection escaped and
 decision unchanged; hostile extra extraction keys dropped; transcript/BOQ text
@@ -252,7 +281,79 @@ missing `PINECONE_GW` / empty result / raising helper, upsert failure never
 fails BOQ import, gateway base masked in fallback reason, idempotent migration
 of an old DB, review card engine label, evidence `price.json` fields.
 
-### 3.2 Security / private-file scan — 2026-12-27, Offline
+### 3.2 Volume + adversarial harness — 1000 deterministic cases — 2026-12-28 local (2026-12-27 23:26:04 UTC), Offline/stubbed
+
+**Label: offline/stubbed.** No live Deepgram, Gemini, Pinecone or Box call is
+made. The harness (`volume_test.py`, seed `20261228`) blanks every gateway env
+var in-process and runs the real FastAPI app on a local `127.0.0.1` port with a
+real temp SQLite file, a real urllib client (cookie jar, no redirects) and a
+`FakeClock` starting `2026-12-28T09:00:00Z`. Speech/extraction are replaced by
+`FakeVoice` (no Deepgram/Gemini HTTP) and evidence upload by `FakeEvidence` (no
+Box). The real gateway/`pinecone_search`/`boq_search` code runs against
+`FakePinecone`/`FakeHttp` (an in-memory Documents API: upsert, BM25 search,
+`project_id` filter, plus injectable timeout, HTTP 503, empty-result, leak and
+upsert-failure modes); the fake Pinecone base is the placeholder
+`https://gw.example/pinecone/conn_1`. The fake passcode is a test-only string,
+not the live one.
+
+**Final clean run**
+
+| field | value |
+| - | - |
+| command | `./.venv/Scripts/python.exe volume_test.py --out-dir runs` |
+| run timestamp (UTC) | 2026-12-27T23:26:04Z (2026-12-28 local) |
+| total | **1000** (target 1000, seed 20261228) |
+| passed | **1000** |
+| failed | **0** |
+| unique case IDs | yes (R/M/K/S/A/I/P + 4 digits) |
+| exit code | **0** (`VOLUME TEST: PASS`) |
+
+| category | cases | passed | what it covers |
+| - | - | - | - |
+| R — rules decision | 300 | 300 | R1 additional → `MORE_OF_ITEM` (55); R2 total above BOQ → excess only priced (40); R3 total ≤ BOQ → `IN_SCOPE`, NGN 0 (35); R4 unknown item → `NEW_ITEM`, unpriced, not sendable (35); R5 weak/wrong BOQ match (20); R6 missing quantity (20); R7 missing item (12); R8 unknown `quantity_type` (16); R9 invalid quantity: 0, negative, words, blank, bool (24); R10 unit mismatch (12); R11 ambiguous multi-line match (6); R12 removal/change → `UNSURE` (25) |
+| M — money integer kobo | 110 | 110 | naira→kobo parsing, half-up rounding, integer kobo multiplication, comma strings, decimals, invalid/zero/negative/bool rejected, formatting |
+| K — compare / keyword / BOQ | 120 | 120 | item matching, normalisation, number words, split acronyms, keyword ranking/top-3/determinism, BOQ CSV validation and atomic rejection (row limits etc.) |
+| S — search + fallback | 130 | 130 | project-scoped documents (`_id = <project_id>:<line_no>`, `project_id` metadata), upsert/search request shape, version header, timeouts, mapping, unknown/foreign/malformed matches dropped, fallback on timeout / HTTP error / missing env / empty result / raising helper, upsert failure, gateway masked in reason, two-project agreement and isolation |
+| A — web auth + links | 160 | 160 | wrong passcode (25); unauthenticated access (25); tampered tokens (25); expiry boundary: valid at 71h59m, 410 from 72h (20); replay GET/POST → 410, state and evidence unchanged (20); GET never approves, including query variants (15); first send creates one link, duplicate send refused (15); invalid decision → 400, link stays unconsumed (15) |
+| I — injection + isolation | 120 | 120 | 30 payloads (prompt injection, XSS, SQLi, path/HTML tricks) × 3 checks: project/BOQ page stores + escapes safely; review card escapes payload and decision ignores hostile extraction fields; approval page escapes payload, approve records code price and uploads evidence (90); 5 cross-project groups × 6 checks: A priced from A BOQ only, A request/link/approval never touches or unlocks B (30) |
+| P — Pinecone web fallback | 60 | 60 | P1 upsert shape/timeout/version/docs (8); P2 timeout fallback on card (6); P3 HTTP 503 fallback (4); P4 empty-result fallback (4); P5 missing `PINECONE_GW` import succeeds (5); P6 foreign leak ignored (5); P6b foreign-only → keyword fallback, leak hidden (4); P7 upsert failure still saves BOQ (5); P8 unexpected exception on import (6); P9 two-project isolation through review card (8); P10 no match → Send refused 409 (5) |
+
+**Bug found and fixed (real app bug, the only app change from this harness)**
+
+The bring-up run (`runs/volume_test_20261227T231700Z.json`, 799 cases
+generated, 722 passed) failed 25 R12 removal/change cases (`R0276`–`R0300`,
+e.g. "remove 5 bags of cement", "reduction of 10 cement") because
+`rules.decide` priced them as `MORE_OF_ITEM`/`IN_SCOPE`, and web case `A0144`
+("send refused for non-sendable draft: UNSURE removal") because Send returned
+200 instead of refusing. Fix: `rules.decide` now checks the extracted `action`
+for removal/change wording before matching (`_change_intent` /
+`_CHANGE_PREFIXES` / `_CHANGE_PHRASES`) and returns `UNSURE` (not sendable, no
+amount) with reason "the note asks to remove or change work ...; clarify the
+revised quantity with the builder". "add"/"more"/"increase" still price as
+extra work. Regression test added in `tests/test_rules.py`
+(`test_removal_or_change_notes_are_unsure_not_priced`, suite now 185).
+
+**Harness corrections (not app bugs)**
+
+- `A0153`–`A0155`, `A0159`–`A0160`: the app intentionally strips and lowercases
+  the decision value before validating, so whitespace-padded `" approved "` is
+  valid; the harness expectation was tightened to the app's documented
+  behaviour (invalid values such as `""`, `"yes"`, `"APPROVED!"`, `"1"` still
+  return 400 and leave the link unconsumed).
+- `S` cases: Pinecone `_id`/`line_no` accepts an integral float (e.g. `3.0`)
+  as line 3; malformed values (`"x"`, `0`) are dropped and fall back to
+  keyword search.
+
+Intermediate runs during bring-up: `23:19:58Z` (598 cases, harness gaps) and
+`23:23:41Z` (1000 cases, 995 passed, only the five A expectations above). The
+final clean run above is the one quoted in the README.
+
+Artifacts (git-ignored): `runs/volume_test_20261227T232604Z.json` (SHA-256
+`6df07609358e2de79b7935db314e2f664288f59354d8945d1640c5982d983c34`) and
+`runs/volume_test_20261227T232604Z.csv` (SHA-256
+`a9b6b7c2d45288f347561728e0d5318e63304b9bed4995b099b8d95d3f9cb1d9`).
+
+### 3.3 Security / private-file scan — 2026-12-28, Offline
 
 Scope: everything that would be committed (repo minus `.gitignore` entries).
 Checked for: passcode values, gateway/connector URLs and connection ids, API
@@ -292,6 +393,14 @@ key/pem files, `__pycache__/`.
 | 2 | config/setup error; no calls made |
 | 3 | gateway error or documents not searchable before `--ready-timeout`; no report |
 
+`volume_test.py`
+
+| code | meaning |
+| - | - |
+| 0 | ran; all 1000 cases passed (`VOLUME TEST: PASS`) |
+| 1 | ran; one or more cases failed (`VOLUME TEST: FAIL`); failures listed with case IDs, JSON/CSV artifacts written |
+| 2 | config/setup error (FastAPI/uvicorn missing in the interpreter, setup exception), or generated case count ≠ 1000 / duplicate IDs |
+
 `killtest.py --check-config` exits 0 when config is complete (no API calls),
 2 when something is missing.
 
@@ -304,12 +413,17 @@ key/pem files, `__pycache__/`.
 ```bash
 py -3 -m venv .venv
 ./.venv/Scripts/python.exe -m pip install -r requirements.txt
-./.venv/Scripts/python.exe -m unittest discover -s tests -p "test_*.py" -v   # 184 OK
-py -3 -m unittest discover -s tests -p "test_*.py"                            # 159 OK, 25 skipped
+./.venv/Scripts/python.exe -m unittest discover -s tests -p "test_*.py" -v   # 185 OK, exit 0
+py -3 -m unittest discover -s tests -p "test_*.py"                            # 160 OK, 25 skipped, exit 0
+./.venv/Scripts/python.exe volume_test.py --out-dir runs                      # 1000/1000 PASS, 0 failed, exit 0
 ```
 
-On Linux/Sprite the same is
-`python3 -m venv .venv && .venv/bin/python -m pip install -r requirements.txt && .venv/bin/python -m unittest discover -s tests -p "test_*.py"`.
+On Linux/Sprite the same is `python3 -m venv .venv && .venv/bin/python -m pip
+install -r requirements.txt && .venv/bin/python -m unittest discover -s tests -p
+"test_*.py"` for the unit suite, and `.venv/bin/python volume_test.py --out-dir
+runs` for the 1000-case offline/stubbed volume + adversarial harness (writes
+`runs/volume_test_<UTC>.json` and `.csv`; no network, no env vars needed,
+deterministic seed `20261228`).
 
 ### 5.2 Environment variables (names only; values stay out of the repo)
 
@@ -431,6 +545,8 @@ card still renders keyword matches.
 | `pinecone_compare_run.log` | `66951c986666442001a63f19b085b7862ba8c4f71f1e62de2886a9eec6edf97f` |
 | `e2e_stage2.log` | `d7a7e240bdd4b84623aef17146b6d82df2385a81b0ab93efbff6bea47cce57eb` |
 | `sprite_tests_final.log` | `bb652cdc6767b7e95f7cebb444eb05c4d58d094b9c9b0a2ff9deac7b98e7c220` |
+| `volume_test_20261227T232604Z.json` | `6df07609358e2de79b7935db314e2f664288f59354d8945d1640c5982d983c34` |
+| `volume_test_20261227T232604Z.csv` | `a9b6b7c2d45288f347561728e0d5318e63304b9bed4995b099b8d95d3f9cb1d9` |
 
 The two `*_error.json` artifacts from the 2026-12-26 HTTP 404 attempts are also
 in `runs/` but contain the connector gateway URL, so they are intentionally not

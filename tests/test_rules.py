@@ -175,6 +175,20 @@ class UnsureTests(unittest.TestCase):
         self.assertEqual(result["decision"], rules.UNSURE)
         self.assertIn("unit mismatch", result["reason"])
 
+    def test_removal_or_change_notes_are_unsure_not_priced(self):
+        for action in (
+            "remove 5 bags of cement", "Change floor tiles to marble",
+            "replace cement with plaster", "reduce cement by 5 bags",
+            "take out 5 bags of cement", "instead of cement use plaster",
+        ):
+            result = rules.decide(ext("cement", 5, "additional", "bag", action=action), LINES)
+            self.assertEqual(result["decision"], rules.UNSURE, msg=action)
+            self.assertFalse(result["sendable"], msg=action)
+            self.assertIsNone(result["amount_kobo"], msg=action)
+        still_extra = rules.decide(ext("cement", 5, "additional", "bag", action="add 5 bags cement"), LINES)
+        self.assertEqual(still_extra["decision"], rules.MORE_OF_ITEM)
+        self.assertEqual(still_extra["amount_kobo"], 4250000)
+
     def test_ambiguous_item_matching_two_lines(self):
         result = rules.decide(ext("cement", 40, "additional", "bag"), AMBIGUOUS_LINES)
         self.assertEqual(result["decision"], rules.UNSURE)

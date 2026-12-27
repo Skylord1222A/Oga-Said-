@@ -3,7 +3,9 @@
 The model only extracts fields (item, quantity, quantity_type, unit, ...).
 This module -- plain code -- decides MORE_OF_ITEM / NEW_ITEM / IN_SCOPE /
 UNSURE and computes money in integer kobo. Extra keys from the model are
-ignored; only item, quantity, quantity_type and unit affect the decision.
+ignored; only item, quantity, quantity_type and unit affect pricing. The
+action text is also checked for removal/change wording, which is never
+priced as extra work (it goes to UNSURE instead).
 """
 from __future__ import annotations
 
@@ -59,6 +61,27 @@ def _norm_unit(unit) -> str:
     return _UNIT_ALIASES.get(text, text)
 
 
+_CHANGE_PREFIXES = (
+    "remov", "delet", "chang", "replac", "swap", "reduc", "cancel", "deduct",
+    "amend", "modif", "revert", "correct", "credit", "refund", "omit", "omiss",
+    "subtract", "substitut", "switch", "drop", "alter", "decreas", "revers",
+)
+_CHANGE_PHRASES = (("take", "out"), ("take", "off"), ("instead", "of"), ("no", "longer"))
+
+
+def _change_intent(action):
+    tokens = compare.normalize_text(action)
+    for i in range(len(tokens) - 1):
+        pair = (tokens[i], tokens[i + 1])
+        if pair in _CHANGE_PHRASES:
+            return " ".join(pair)
+    for token in tokens:
+        for prefix in _CHANGE_PREFIXES:
+            if token.startswith(prefix):
+                return token
+    return None
+
+
 def _result(decision, reason, *, matched_line=None, billable_qty=None, unit_rate_kobo=None,
             amount_kobo=None, sendable=False, notes=None) -> dict:
     return {
@@ -85,6 +108,15 @@ def decide(extraction: dict, boq_lines: list[dict]) -> dict:
 
     if item is None:
         return _result(UNSURE, "no item was recognised in the note; nothing to price")
+
+    action = _clean_text(extraction.get("action"))
+    change = _change_intent(action) if action else None
+    if change:
+        return _result(
+            UNSURE,
+            "the note asks to remove or change work (%r); clarify the revised quantity with the builder"
+            % change,
+        )
 
     matches = [line for line in boq_lines if item_matches_line(item, line["description"])]
 
