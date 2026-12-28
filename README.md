@@ -33,11 +33,38 @@ Without the passcode you can still verify the public login page loads, inspect t
 | Live E2E #2 (Pinecone first, with fallback) | 2026-12-27 | **Live** Deepgram + Gemini + Pinecone + Box | `search_engine=pinecone`, no fallback → `MORE_OF_ITEM` **NGN 37,000.00** → approved → Box evidence uploaded → replay **410**; script exit 0 |
 | Service kill / restart recovery | 2026-12-27 | **Live** Sprite systemd | `SIGKILL` → systemd restarted new PID in ~2 s, `NRestarts=1`, local + external login 200; manual restart also 200 |
 | Cold boot (Sprite reboot) | — | **Not tested** | Boot-time recovery is unverified — stated as a limit |
-| Users / revenue | — | — | **0 users, 0 revenue** — hackathon build, pre-pilot |
+| Users / revenue | 2026-12-28 | Field feedback (role-only, no names) | **10 builders replied**; 8 completed approval/rejection, 1 stopped before client link, 1 dashboard-only; stated WTP **₦2,000–15,000/month**; **0 paying users, 0 revenue** |
 
 The 1000-case run found and fixed one real rule bug: removal/change instructions (e.g. *"remove 5 bags of cement"*) were previously priced as `MORE_OF_ITEM`; `rules.decide` now returns `UNSURE` (not sendable) for them, with a regression test. The fix was deployed to the Sprite (PID 2027, `NRestarts=0`, login 200 local + external).
 
 Full tables per case, artifacts, exit codes, errata and reproduction steps: [`docs/proofs.md`](docs/proofs.md).
+
+---
+
+## Builder validation (role-only, no names)
+
+Pre-pilot feedback from builders. It is recorded **role-only — no builder names, business names or contact details** are kept in this repo or docs. Numbers below are as reported by the builders; they are feedback, not usage or revenue.
+
+| Measure | Reported result |
+| - | - |
+| Builders who replied | **10** |
+| Completed approval/rejection | **8** |
+| Stopped before client link | **1** |
+| Dashboard-only | **1** |
+| Stated willingness to pay | **₦2,000–15,000 per month** |
+| Paying users / revenue | **0 / ₦0** |
+
+**Main pains reported:**
+- Verbal extras agreed on site.
+- Unpaid or argued variations, cited at **₦65,000–520,000**.
+
+**Main requests:**
+- In-app voice recording
+- Excel BOQ import (current app imports CSV)
+- WhatsApp share
+- Branded PDF receipt
+- Approved-extras total
+- Pidgin / trade-slang handling
 
 ---
 
@@ -53,7 +80,7 @@ Full tables per case, artifacts, exit codes, errata and reproduction steps: [`do
 
 **What Oga Said does:** turns the voice note into a priced variation against the contracted BOQ, keeps the model out of the money decision (deterministic rules, integer kobo), gets a single-use client approval, and archives audio + transcript + price + decision in Box.
 
-**Business model (hypothesis, not yet revenue):** per-active-project SaaS for builders/QS teams, with a WhatsApp Business intake in production; later a small fee per approved variation or an enterprise tier for developers with many sites. Next step after the hackathon is paid pilots with small Lagos/Ibadan/Abuja builders. **Zero users and zero revenue today.**
+**Business model (hypothesis, not yet revenue):** per-active-project SaaS for builders/QS teams, with a WhatsApp Business intake in production; later a small fee per approved variation or an enterprise tier for developers with many sites. Next step after the hackathon is paid pilots with small Lagos/Ibadan/Abuja builders. **Zero paying users and zero revenue today.** Stated willingness to pay from the 10 validation replies is ₦2,000–15,000/month; that is a stated figure, not revenue.
 
 ---
 
@@ -73,7 +100,9 @@ Full tables per case, artifacts, exit codes, errata and reproduction steps: [`do
 ## Honest limits
 
 - **Real-voice accuracy is 8/10 on n=10.** Both misses came from the recording/transcript: case03's transcript says "two tip" where the expected answer is 3, and case07's transcript is garbled enough that Gemini returned `null`. Extraction was not tuned after the run, and the run was not repeated.
-- **No users, no revenue.** No pilots or production usage yet.
+- **No paying users, no revenue.** 10 builders replied in pre-pilot validation (role-only, no names): 8 completed approval/rejection, 1 stopped before the client link, 1 dashboard-only; stated WTP ₦2,000–15,000/month. No pilots or production usage yet.
+- **Builder validation is self-reported feedback, not usage data.** The pain range (unpaid/argued variations ₦65,000–520,000) and the feature requests (in-app recording, Excel BOQ import, WhatsApp share, branded PDF receipt, approved-extras total, Pidgin/trade-slang handling) are as reported by those 10 builders; none of the requested features beyond CSV BOQ import is built yet.
+- **Validation is role-only.** No builder names, business names or contact details are recorded in the repo or docs.
 - **Cold boot untested.** Kill/restart recovery was proven with SIGKILL and `systemctl restart`; the Sprite itself was not rebooted.
 - **Live path coverage.** The live E2E covered the approve path. Reject, `NEW_ITEM` pricing and Box-failure behaviour are covered only by offline tests with fakes/stub gateways.
 - **Single shared builder passcode**, no per-user accounts, no CSRF tokens (mitigated by `SameSite=Lax` cookie and POST-only mutations), no rate limiting, no app-level HTTPS termination (the platform edge terminates TLS).

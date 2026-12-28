@@ -31,6 +31,7 @@ are listed at the end so copies can be checked.
 | Automated test suite, Sprite `~/oga-said/.venv` | 2026-12-28 local | Offline | **185/185 OK** (7.476 s) | **0** |
 | Live deploy of removal/change fix + restart | 2026-12-28 local | Live | active PID 2027, `NRestarts=0`, login 200 local + external | — |
 | Secret/private-file scan + ignore audit | 2026-12-28 | Offline | clean (see §3.3) | — |
+| Builder validation — pre-pilot builder replies (role-only, no names) | 2026-12-28 | Field feedback, self-reported (not usage, not live API) | **10 builders replied**: 8 completed approval/rejection, 1 stopped before client link, 1 dashboard-only; stated WTP **₦2,000–15,000/month**; **0 paying users, 0 revenue** | — |
 | Cold boot (Sprite reboot) | — | — | **not tested** | — |
 
 ---
@@ -363,6 +364,37 @@ real audio. Result: **clean**; only placeholder/example strings in tests
 public app URL. `.gitignore` excludes `tests/audio/`, `tests/audio-real/`,
 audio extensions, `runs/`, `data/`, `.venv/`, `*.env`, `*.sqlite*`, `*.db`,
 key/pem files, `__pycache__/`.
+
+### 3.4 Builder validation — pre-pilot replies — 2026-12-28, Field feedback (role-only, no names)
+
+**Label: field feedback, self-reported by builders.** These numbers are not
+usage data, not test output and not revenue; they are what the builders told
+us. They are recorded **role-only: no builder names, business names or contact
+details** appear here or elsewhere in the repo.
+
+| measure | reported result |
+| - | - |
+| Builders who replied | **10** |
+| Completed approval/rejection | **8** |
+| Stopped before client link | **1** |
+| Dashboard-only | **1** |
+| Stated willingness to pay | **₦2,000–15,000 per month** |
+| Paying users / revenue | **0 / ₦0** |
+
+**Main pains reported:**
+- Verbal extras agreed on site.
+- Unpaid or argued variations, cited at **₦65,000–520,000**.
+
+**Main requests:**
+- In-app voice recording
+- Excel BOQ import (the app currently imports CSV only)
+- WhatsApp share
+- Branded PDF receipt
+- Approved-extras total
+- Pidgin / trade-slang handling
+
+Only the CSV BOQ import exists today; the other requests are backlog, not
+built features. No paying users and no revenue are claimed.
 
 ---
 
