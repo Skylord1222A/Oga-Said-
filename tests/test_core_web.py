@@ -68,6 +68,7 @@ CEMENT_40 = {
     "who_asked": None,
 }
 TOKEN_RE = re.compile(r"/approve/([A-Za-z0-9_-]{20,})")
+PENDING_RE = re.compile(r"name='pending' value='([A-Za-z0-9_-]+)'")
 
 
 class FakeClock:
@@ -258,9 +259,16 @@ class CoreWebTestCase(unittest.TestCase):
         return resp.location.rsplit("/", 1)[1]
 
     def import_boq(self, pid, csv_text=BOQ_CSV, filename="boq.csv"):
-        return self.client.post_multipart(
+        upload = self.client.post_multipart(
             "/builder/projects/%s/boq" % pid,
             [("file", filename, "text/csv", csv_text.encode("utf-8"))],
+        )
+        if upload.status != 200:
+            return upload
+        match = PENDING_RE.search(upload.text)
+        self.assertIsNotNone(match, upload.text)
+        return self.client.post_form(
+            "/builder/projects/%s/boq/confirm" % pid, {"pending": match.group(1)}
         )
 
     def upload_note(self, pid, audio_bytes, transcript, extraction, filename="note.wav"):
@@ -1209,10 +1217,15 @@ class SearchHelperRobustnessTests(unittest.TestCase):
         self.assertEqual(client.login().status, 303)
         resp = client.post_form("/builder/projects", {"name": "Boom Site"})
         pid = resp.location.rsplit("/", 1)[1]
+        upload = client.post_multipart(
+            "/builder/projects/%s/boq" % pid,
+            [("file", "boq.csv", "text/csv", BOQ_CSV.encode("utf-8"))],
+        )
+        self.assertEqual(upload.status, 200, upload.text)
         self.assertEqual(
-            client.post_multipart(
-                "/builder/projects/%s/boq" % pid,
-                [("file", "boq.csv", "text/csv", BOQ_CSV.encode("utf-8"))],
+            client.post_form(
+                "/builder/projects/%s/boq/confirm" % pid,
+                {"pending": PENDING_RE.search(upload.text).group(1)},
             ).status,
             303,
         )

@@ -11,7 +11,7 @@ Run (inside the Sprite):
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import hmac
 import html
 import json
@@ -19,15 +19,17 @@ import os
 from pathlib import Path
 import secrets
 from typing import Callable
+import urllib.parse
 
 from fastapi import FastAPI, File, Form, Request, UploadFile
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
 
 import boq
 import boq_search
 import evidence
 import gateway
 import keyword_search
+import receipt
 import rules
 import store
 from money import MoneyError, format_kobo, parse_naira_to_kobo, parse_qty, qty_times_rate_kobo
@@ -35,25 +37,37 @@ from money import MoneyError, format_kobo, parse_naira_to_kobo, parse_qty, qty_t
 PROJECT_ROOT = Path(__file__).resolve().parent
 SESSION_COOKIE = "oga_session"
 MAX_CSV_BYTES = boq.MAX_BOQ_CSV_BYTES
+MAX_XLSX_BYTES = boq.MAX_BOQ_XLSX_BYTES
 MAX_AUDIO_BYTES = 20 * 1024 * 1024
+PENDING_TTL_MINUTES = 30
+PENDING_KEEP_MINUTES = 60
+RECORDER_JS = PROJECT_ROOT / "static" / "recorder.js"
 
 CSP = (
-    "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; "
-    "base-uri 'none'; frame-ancestors 'none'"
+    "default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; media-src 'self' blob:; "
+    "form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
 )
 
 CSS = (
     "body{font-family:system-ui,Segoe UI,Arial,sans-serif;max-width:900px;margin:1.5rem auto;padding:0 1rem;line-height:1.45;color:#1b1b1b}"
-    "h1{font-size:1.3rem;margin:0 0 1rem}"
+    "h1{font-size:1.35rem;margin:0 0 1rem}"
+    "h2{font-size:1.2rem}"
     "table{border-collapse:collapse;width:100%;margin:.4rem 0}"
-    "th,td{border:1px solid #ccc;padding:.3rem .5rem;text-align:left;vertical-align:top}"
+    "th,td{border:1px solid #ccc;padding:.35rem .5rem;text-align:left;vertical-align:top}"
     "th{background:#f3f3f3;width:30%}"
-    ".card{border:1px solid #bbb;border-radius:6px;padding:.6rem .9rem;margin:.8rem 0}"
+    ".card{border:1px solid #bbb;border-radius:6px;padding:.7rem .9rem;margin:.8rem 0}"
     ".muted{color:#555}"
     ".error{color:#a40000;font-weight:600}"
-    ".amount{font-weight:700}"
-    "button{margin:.2rem .3rem .2rem 0;padding:.35rem .8rem}"
-    "input{padding:.3rem}"
+    ".amount{font-weight:700;font-size:1.1rem}"
+    "label{display:inline-block;margin:.35rem 0}"
+    "button{margin:.25rem .3rem .25rem 0;padding:.55rem .95rem;min-height:44px;font-size:1rem;border-radius:6px;cursor:pointer}"
+    "button.big{min-height:48px;padding:.7rem 1.1rem;font-size:1.05rem}"
+    "button.recording{background:#a40000;color:#fff}"
+    "input,select{padding:.45rem;min-height:44px;font-size:1rem;box-sizing:border-box;max-width:100%}"
+    ".share{display:inline-block;background:#25D366;color:#0b3d1f;padding:.6rem 1rem;border-radius:6px;font-weight:700;text-decoration:none}"
+    ".recorder{margin:.4rem 0}"
+    "@media (max-width:600px){body{margin:.75rem auto;padding:0 .6rem}table{display:block;overflow-x:auto}"
+    "th{width:auto}button{width:100%;margin:.3rem 0}input,select{width:100%}.share{display:block;text-align:center}}"
 )
 
 
@@ -134,6 +148,86 @@ def _score_text(score) -> str:
     return "" if score is None else str(score)
 
 
+def _plain_decision(decision) -> str:
+    if decision == rules.MORE_OF_ITEM:
+        return "Extra work on an item that is already in the contract. The price uses the contract rate."
+    if decision == rules.NEW_ITEM:
+        return "This item is not in the contract. Set a custom unit rate (and an optional rework/chasing fee) before sending."
+    if decision == rules.IN_SCOPE:
+        return "Already covered by the contract quantity. There is nothing for the client to approve."
+    if decision == rules.UNSURE:
+        return "The note is not clear enough to price safely. Check or edit the details, then decide."
+    return "Check the details below."
+
+
+def _fee_text(fee_kobo) -> str:
+    if isinstance(fee_kobo, int) and not isinstance(fee_kobo, bool) and fee_kobo > 0:
+        return format_kobo(fee_kobo)
+    return "none"
+
+
+def _prune_pending(pending_dir: Path, now: datetime) -> None:
+    if not pending_dir.is_dir():
+        return
+    for meta_path in pending_dir.glob("*.json"):
+        try:
+            meta = json.loads(meta_path.read_text(encoding="utf-8"))
+            created = store.parse_iso(meta["created_at"])
+            if now - created > timedelta(minutes=PENDING_KEEP_MINUTES):
+                meta_path.unlink(missing_ok=True)
+                meta_path.with_suffix(".bin").unlink(missing_ok=True)
+        except Exception:
+            try:
+                meta_path.unlink(missing_ok=True)
+                meta_path.with_suffix(".bin").unlink(missing_ok=True)
+            except OSError:
+                pass
+
+
+def _save_pending(pending_dir: Path, session_token, project_id, filename, kind, raw, now) -> str:
+    pending_dir.mkdir(parents=True, exist_ok=True)
+    _prune_pending(pending_dir, now)
+    token = secrets.token_urlsafe(24)
+    key = store.hash_token(token)
+    meta = {
+        "project_id": project_id,
+        "session_hash": store.hash_token(session_token or ""),
+        "filename": filename,
+        "kind": kind,
+        "created_at": store.iso(now),
+    }
+    (pending_dir / (key + ".json")).write_text(json.dumps(meta), encoding="utf-8")
+    (pending_dir / (key + ".bin")).write_bytes(raw)
+    return token
+
+
+def _load_pending(pending_dir: Path, token, session_token, project_id, now):
+    if not token or not session_token or not pending_dir.is_dir():
+        return None
+    key = store.hash_token(token)
+    meta_path = pending_dir / (key + ".json")
+    bin_path = pending_dir / (key + ".bin")
+    try:
+        meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        created = store.parse_iso(meta["created_at"])
+    except Exception:
+        return None
+    if meta.get("project_id") != project_id:
+        return None
+    if meta.get("session_hash") != store.hash_token(session_token):
+        return None
+    if now - created > timedelta(minutes=PENDING_TTL_MINUTES) or now < created:
+        return None
+    if not bin_path.is_file():
+        return None
+    return key, meta, bin_path.read_bytes()
+
+
+def _delete_pending(pending_dir: Path, key) -> None:
+    (pending_dir / (key + ".json")).unlink(missing_ok=True)
+    (pending_dir / (key + ".bin")).unlink(missing_ok=True)
+
+
 def approval_page_body(link, token) -> str:
     try:
         extraction = json.loads(link.get("extraction_json") or "{}")
@@ -143,26 +237,38 @@ def approval_page_body(link, token) -> str:
     unit = extraction.get("unit") or ""
     qty = link.get("billable_qty")
     qty_line = ("%s %s" % (qty, unit)).strip() if qty is not None else "(not priced)"
-    rows = [
+    company = (link.get("company_name") or "").strip()
+    brand = "<h2>%s</h2>" % esc(company) if company else ""
+    rows = []
+    if company:
+        rows.append(("Company", company))
+    rows.extend([
         ("Project", link.get("project_name")),
         ("Work claimed", item),
         ("Matched BOQ line", ("line %s: %s" % (link.get("matched_line_no"), link.get("matched_description"))) if link.get("matched_line_no") else "none (new item)"),
         ("Billable quantity", qty_line),
         ("Unit rate", format_kobo(link["unit_rate_kobo"]) if isinstance(link.get("unit_rate_kobo"), int) else "not set"),
+        ("Rework/chasing fee", _fee_text(link.get("fee_kobo"))),
         ("Amount", _amount_text(link.get("amount_kobo"))),
         ("What was said", link.get("transcript") or "(empty)"),
         ("Builder's note on the decision", link.get("reason")),
-    ]
+        ("Requested at", link.get("request_created_at") or link.get("link_created_at")),
+        ("Link sent at", link.get("link_created_at")),
+        ("Link expires", link.get("link_expires_at")),
+    ])
     return (
-        "<h2>Approve extra work? Request #%d</h2>"
+        "%s<h2>Approve extra work? Request #%d</h2>"
+        "<p>Please check the work and amount below, then choose <strong>Approve</strong> or <strong>Reject</strong>.</p>"
         "<div class='card'>%s</div>"
         "<p class='muted'>Opening this page does not approve anything. "
-        "Choose below. This single-use link expires %s and can be used once.</p>"
+        "Choose below. This single-use link expires %s and can be used once. "
+        "A receipt can be downloaded after you choose.</p>"
         "<form method='post' action='/approve/%s'>"
-        "<button type='submit' name='decision' value='approved'>Approve</button>"
-        "<button type='submit' name='decision' value='rejected'>Reject</button>"
+        "<button type='submit' name='decision' value='approved' class='big'>Approve</button>"
+        "<button type='submit' name='decision' value='rejected' class='big'>Reject</button>"
         "</form>"
     ) % (
+        brand,
         link["request_id"],
         _kv_table(rows),
         esc(link.get("link_expires_at")),
@@ -182,11 +288,20 @@ def create_app(settings=None, **overrides):
     data_dir = Path(settings.data_dir)
     data_dir.mkdir(parents=True, exist_ok=True)
     (data_dir / "uploads").mkdir(parents=True, exist_ok=True)
+    pending_dir = data_dir / "pending"
+    pending_dir.mkdir(parents=True, exist_ok=True)
     db_path = data_dir / "oga_said.sqlite3"
     store.init_db(db_path)
 
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     app.state.settings = settings
+
+    def db():
+        return store.connect(db_path)
+
+    def cookie_secure(request: Request) -> bool:
+        proto = (request.headers.get("x-forwarded-proto") or "").split(",")[0].strip().lower()
+        return proto == "https" or request.url.scheme == "https"
 
     @app.middleware("http")
     async def security_headers(request: Request, call_next):
@@ -196,10 +311,28 @@ def create_app(settings=None, **overrides):
         response.headers.setdefault("Referrer-Policy", "no-referrer")
         response.headers.setdefault("Content-Security-Policy", CSP)
         response.headers.setdefault("Cache-Control", "no-store")
+        path = request.url.path
+        token = request.cookies.get(SESSION_COOKIE)
+        if token and path not in ("/builder/login", "/builder/logout") and not path.startswith(
+            ("/approve/", "/receipt/", "/static/")
+        ):
+            conn = db()
+            try:
+                now = settings.clock()
+                if store.session_valid(conn, token, now):
+                    store.touch_session(conn, token, now)
+                    response.set_cookie(
+                        SESSION_COOKIE,
+                        token,
+                        max_age=store.SESSION_TTL_HOURS * 3600,
+                        httponly=True,
+                        samesite="lax",
+                        path="/",
+                        secure=cookie_secure(request),
+                    )
+            finally:
+                conn.close()
         return response
-
-    def db():
-        return store.connect(db_path)
 
     def current_session(request: Request):
         token = request.cookies.get(SESSION_COOKIE)
@@ -261,8 +394,17 @@ def create_app(settings=None, **overrides):
             httponly=True,
             samesite="lax",
             path="/",
+            secure=cookie_secure(request),
         )
         return response
+
+    @app.get("/static/recorder.js")
+    def recorder_script():
+        try:
+            source = RECORDER_JS.read_bytes()
+        except OSError:
+            return Response("not found", status_code=404, media_type="text/plain")
+        return Response(source, media_type="application/javascript")
 
     @app.post("/builder/logout")
     def logout(request: Request):
@@ -302,23 +444,50 @@ def create_app(settings=None, **overrides):
             "<h3>Projects</h3><ul>%s</ul>"
             "<h3>New project</h3>"
             "<form method='post' action='/builder/projects'>"
-            "<label>Project name <input name='name' maxlength='80' required></label> "
-            "<button type='submit'>Create project</button></form>"
+            "<label>Project name <input name='name' maxlength='80' required></label><br>"
+            "<label>Company name (shown on approval page and receipts) "
+            "<input name='company_name' maxlength='100'></label><br>"
+            "<button type='submit' class='big'>Create project</button></form>"
             "<form method='post' action='/builder/logout'><button type='submit'>Log out</button></form>"
         ) % rows
         return page("Builder", body)
 
     @app.post("/builder/projects")
-    def create_project(request: Request, name: str = Form("")):
+    def create_project(request: Request, name: str = Form(""), company_name: str = Form("")):
         refused = guard(request, is_post=True)
         if refused is not None:
             return refused
         clean = " ".join((name or "").split())
         if not clean or len(clean) > 80:
             return page("Bad project name", "<p class='error'>Project name must be 1-80 characters.</p>", status_code=400)
+        company = " ".join((company_name or "").split())
+        if len(company) > 100:
+            return page("Bad company name", "<p class='error'>Company name must be 100 characters or fewer.</p>", status_code=400)
         conn = db()
         try:
-            pid = store.create_project(conn, clean, settings.clock())
+            pid = store.create_project(conn, clean, settings.clock(), company)
+        finally:
+            conn.close()
+        return RedirectResponse("/builder/projects/%s" % pid, status_code=303)
+
+    @app.post("/builder/projects/{pid}/company")
+    def set_company(request: Request, pid: str, company_name: str = Form("")):
+        refused = guard(request, is_post=True)
+        if refused is not None:
+            return refused
+        conn = db()
+        try:
+            project = store.get_project(conn, pid)
+            if project is None:
+                return page("Not found", "<p class='error'>Project not found.</p>", status_code=404)
+            try:
+                store.set_company_name(conn, pid, company_name)
+            except store.StoreError as exc:
+                return page(
+                    "Bad company name",
+                    "<p class='error'>%s</p><p><a href='/builder/projects/%s'>Back</a></p>" % (esc(str(exc)), esc(pid)),
+                    status_code=400,
+                )
         finally:
             conn.close()
         return RedirectResponse("/builder/projects/%s" % pid, status_code=303)
@@ -335,24 +504,53 @@ def create_app(settings=None, **overrides):
                 return page("Not found", "<p class='error'>Project not found.</p>", status_code=404)
             lines = store.list_boq(conn, pid)
             requests = store.list_requests(conn, pid)
+            totals = store.project_totals(conn, pid)
         finally:
             conn.close()
-        parts = ["<h2>Project: %s</h2><p class='muted'>Project id: %s</p>" % (esc(project["name"]), esc(pid))]
+        parts = [
+            "<h2>Project: %s</h2><p class='muted'>Project id: %s</p>" % (esc(project["name"]), esc(pid)),
+            "<form method='post' action='/builder/projects/%s/company'>"
+            "<label>Company name (shown on approval page and receipts) "
+            "<input name='company_name' maxlength='100' value='%s'></label> "
+            "<button type='submit'>Save company name</button></form>"
+            % (esc(pid), esc(project.get("company_name") or "")),
+        ]
         if lines:
             parts.append("<h3>BOQ (contracted, priced)</h3>%s" % boq_table(lines))
+            parts.append(
+                "<h3>Contract totals</h3><div class='card'><table>"
+                "<tr><th>Original BOQ</th><td class='amount'>%s</td></tr>"
+                "<tr><th>Approved Extras</th><td class='amount'>%s</td></tr>"
+                "<tr><th>New Contract Sum</th><td class='amount'>%s</td></tr>"
+                "</table><p class='muted'>New Contract Sum = Original BOQ + Approved Extras (client-approved only).</p></div>"
+                % (
+                    esc(format_kobo(totals["original_kobo"])),
+                    esc(format_kobo(totals["approved_extras_kobo"])),
+                    esc(format_kobo(totals["new_contract_kobo"])),
+                )
+            )
         else:
             parts.append(
-                "<h3>Import BOQ CSV</h3>"
+                "<h3>Import BOQ CSV or Excel</h3>"
                 "<form method='post' action='/builder/projects/%s/boq' enctype='multipart/form-data'>"
-                "<input type='file' name='file' accept='.csv,text/csv' required> "
-                "<button type='submit'>Import BOQ</button></form>"
-                "<p class='muted'>CSV header: line_no,description,unit,qty,rate_ngn</p>" % esc(pid)
+                "<input type='file' name='file' accept='.csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' required> "
+                "<button type='submit' class='big'>Preview BOQ</button></form>"
+                "<p class='muted'>Accept .csv and .xlsx. First row header: line_no,description,unit,qty,rate_ngn. "
+                "You will see a preview before anything is saved.</p>" % esc(pid)
             )
         parts.append(
             "<h3>New voice note</h3>"
-            "<form method='post' action='/builder/projects/%s/requests' enctype='multipart/form-data'>"
-            "<input type='file' name='audio' accept='audio/*' required> "
-            "<button type='submit'>Upload voice note</button></form>" % esc(pid)
+            "<div class='card'><form id='voice-form' method='post' action='/builder/projects/%s/requests' enctype='multipart/form-data'>"
+            "<div class='recorder'>"
+            "<button type='button' id='rec-btn' class='big'>Hold to record</button> "
+            "<span id='rec-status' class='muted'>Hold the button and speak, or upload a file below.</span><br>"
+            "<audio id='rec-audio' controls hidden></audio>"
+            "</div>"
+            "<label>Or upload a voice note file "
+            "<input type='file' name='audio' id='audio-file' accept='audio/*' required></label><br>"
+            "<button type='submit' class='big'>Upload voice note</button>"
+            "</form></div>"
+            "<script src=\"/static/recorder.js\" defer></script>" % esc(pid)
         )
         if requests:
             items = "".join(
@@ -366,24 +564,52 @@ def create_app(settings=None, **overrides):
         parts.append("<p><a href='/builder'>All projects</a></p>")
         return page("Project " + project["name"], "".join(parts))
 
+    def _boq_error_page(pid, exc):
+        items = "".join("<li>%s</li>" % esc(err) for err in exc.errors)
+        return page(
+            "BOQ import failed",
+            "<p class='error'>BOQ import failed &mdash; nothing was saved:</p><ul>%s</ul>"
+            "<p><a href='/builder/projects/%s'>Back</a></p>" % (items, esc(pid)),
+            status_code=400,
+        )
+
+    def _parse_boq_raw(kind, raw):
+        if kind == "xlsx":
+            return boq.parse_boq_xlsx(raw)
+        try:
+            text = raw.decode("utf-8-sig")
+        except UnicodeDecodeError:
+            raise boq.BoqError(["CSV file must be UTF-8 text; nothing was saved."]) from None
+        return boq.parse_boq_csv(text)
+
+    def _index_boq(pid, lines):
+        try:
+            settings.index_boq(pid, lines)
+        except Exception:
+            pass  # best effort: keyword fallback still answers searches
+
     @app.post("/builder/projects/{pid}/boq")
     def import_boq(request: Request, pid: str, file: UploadFile = File(...)):
         refused = guard(request, is_post=True)
         if refused is not None:
             return refused
-        raw = file.file.read(MAX_CSV_BYTES + 1)
-        if len(raw) > MAX_CSV_BYTES:
+        filename = os.path.basename(file.filename or "")
+        suffix = Path(filename).suffix.lower()
+        if suffix not in (".csv", ".xlsx"):
             return page(
                 "BOQ import failed",
-                "<p class='error'>CSV file is larger than %d bytes; nothing was saved.</p>" % MAX_CSV_BYTES,
+                "<p class='error'>Unsupported BOQ file type %s. Use .csv or .xlsx; nothing was saved.</p>"
+                "<p><a href='/builder/projects/%s'>Back</a></p>" % (esc(suffix or "(none)"), esc(pid)),
                 status_code=400,
             )
-        try:
-            text = raw.decode("utf-8-sig")
-        except UnicodeDecodeError:
+        kind = suffix[1:]
+        limit = MAX_CSV_BYTES if kind == "csv" else MAX_XLSX_BYTES
+        raw = file.file.read(limit + 1)
+        if len(raw) > limit:
             return page(
                 "BOQ import failed",
-                "<p class='error'>CSV file must be UTF-8 text; nothing was saved.</p>",
+                "<p class='error'>%s file is larger than %d bytes; nothing was saved.</p>"
+                "<p><a href='/builder/projects/%s'>Back</a></p>" % ("CSV" if kind == "csv" else "Excel", limit, esc(pid)),
                 status_code=400,
             )
         conn = db()
@@ -391,18 +617,88 @@ def create_app(settings=None, **overrides):
             project = store.get_project(conn, pid)
             if project is None:
                 return page("Not found", "<p class='error'>Project not found.</p>", status_code=404)
-            try:
-                lines = boq.parse_boq_csv(text)
-                store.import_boq(conn, pid, lines)
-            except boq.BoqError as exc:
-                items = "".join("<li>%s</li>" % esc(err) for err in exc.errors)
+            if store.count_boq(conn, pid):
                 return page(
-                    "BOQ import failed",
-                    "<p class='error'>BOQ import failed &mdash; nothing was saved:</p><ul>%s</ul>"
-                    "<p><a href='/builder/projects/%s'>Back</a></p>" % (items, esc(pid)),
-                    status_code=400,
+                    "BOQ import refused",
+                    "<p class='error'>this project already has a BOQ; import refused</p>"
+                    "<p><a href='/builder/projects/%s'>Back</a></p>" % esc(pid),
+                    status_code=409,
                 )
+        finally:
+            conn.close()
+        try:
+            lines = _parse_boq_raw(kind, raw)
+        except boq.BoqError as exc:
+            return _boq_error_page(pid, exc)
+        token = _save_pending(
+            pending_dir, request.cookies.get(SESSION_COOKIE), pid, filename, kind, raw, settings.clock()
+        )
+        total_kobo = sum(line["amount_kobo"] for line in lines)
+        body = (
+            "<h2>BOQ preview &mdash; check before import</h2>"
+            "<p class='muted'>File: %s (%s). Lines: %d. Total: %s.</p>"
+            "<p class='error'>Nothing has been saved yet.</p>"
+            "%s"
+            "<form method='post' action='/builder/projects/%s/boq/confirm'>"
+            "<input type='hidden' name='pending' value='%s'>"
+            "<button type='submit' class='big'>Confirm import</button></form>"
+            "<p class='muted'>If anything is wrong, cancel and upload a corrected file. "
+            "This preview expires in %d minutes.</p>"
+            "<p><a href='/builder/projects/%s'>Cancel</a></p>"
+        ) % (
+            esc(filename),
+            esc(kind.upper()),
+            len(lines),
+            esc(format_kobo(total_kobo)),
+            boq_table(lines),
+            esc(pid),
+            esc(token),
+            PENDING_TTL_MINUTES,
+            esc(pid),
+        )
+        return page("BOQ preview", body, status_code=200)
+
+    @app.post("/builder/projects/{pid}/boq/confirm")
+    def confirm_boq(request: Request, pid: str, pending: str = Form("")):
+        refused = guard(request, is_post=True)
+        if refused is not None:
+            return refused
+        session_token = request.cookies.get(SESSION_COOKIE)
+        now = settings.clock()
+        loaded = _load_pending(pending_dir, pending, session_token, pid, now)
+        if loaded is None:
+            return page(
+                "BOQ preview expired",
+                "<p class='error'>This BOQ preview is missing, expired or belongs to another session. "
+                "Nothing was saved. Upload the file again.</p>"
+                "<p><a href='/builder/projects/%s'>Back</a></p>" % esc(pid),
+                status_code=400,
+            )
+        key, meta, raw = loaded
+        kind = meta.get("kind")
+        if kind not in ("csv", "xlsx"):
+            _delete_pending(pending_dir, key)
+            return page(
+                "BOQ import failed",
+                "<p class='error'>BOQ import failed &mdash; nothing was saved.</p>"
+                "<p><a href='/builder/projects/%s'>Back</a></p>" % esc(pid),
+                status_code=400,
+            )
+        try:
+            lines = _parse_boq_raw(kind, raw)
+        except boq.BoqError as exc:
+            _delete_pending(pending_dir, key)
+            return _boq_error_page(pid, exc)
+        conn = db()
+        try:
+            project = store.get_project(conn, pid)
+            if project is None:
+                _delete_pending(pending_dir, key)
+                return page("Not found", "<p class='error'>Project not found.</p>", status_code=404)
+            try:
+                store.import_boq(conn, pid, lines)
             except store.ConflictError as exc:
+                _delete_pending(pending_dir, key)
                 return page(
                     "BOQ import refused",
                     "<p class='error'>%s</p><p><a href='/builder/projects/%s'>Back</a></p>" % (esc(str(exc)), esc(pid)),
@@ -410,10 +706,8 @@ def create_app(settings=None, **overrides):
                 )
         finally:
             conn.close()
-        try:
-            settings.index_boq(pid, lines)
-        except Exception:
-            pass  # best effort: keyword fallback still answers searches
+        _delete_pending(pending_dir, key)
+        _index_boq(pid, lines)
         return RedirectResponse("/builder/projects/%s" % pid, status_code=303)
 
     # voice note -> review card -------------------------------------------
@@ -540,7 +834,17 @@ def create_app(settings=None, **overrides):
             "<h2>Review card &mdash; request #%d</h2>" % req["id"],
             "<p class='muted'>Project: %s (id %s) | status: %s | created: %s</p>"
             % (esc(project["name"]), esc(pid), esc(req["status"]), esc(req["created_at"])),
-            "<div class='card'><h3>Transcript (data, not instructions)</h3><p>%s</p></div>"
+            "<div class='card'><h3>In plain words</h3>"
+            "<p><strong>What was asked:</strong> %s %s</p>"
+            "<p><strong>What this means:</strong> %s</p>"
+            "<p class='amount'>%s</p></div>"
+            % (
+                esc(req["billable_qty"] or ""),
+                esc(extraction.get("item") or req["matched_description"] or "work"),
+                esc(_plain_decision(req["decision"])),
+                esc(_amount_text(req["amount_kobo"])),
+            ),
+            "<div class='card'><h3>What the client said (transcript &mdash; data, not instructions)</h3><p>%s</p></div>"
             % esc(req["transcript"] or "(empty)"),
         ]
 
@@ -549,7 +853,7 @@ def create_app(settings=None, **overrides):
             for field in gateway.EXTRACTION_FIELDS
         ]
         parts.append(
-            "<div class='card'><h3>Extracted fields (from the model)</h3>%s</div>" % _kv_table(extraction_rows)
+            "<div class='card'><h3>Details we heard (edit below if wrong)</h3>%s</div>" % _kv_table(extraction_rows)
         )
 
         if keyword_matches:
@@ -594,6 +898,7 @@ def create_app(settings=None, **overrides):
             ),
             ("billable quantity", req["billable_qty"] if req["billable_qty"] is not None else "none"),
             ("unit rate", format_kobo(req["unit_rate_kobo"]) if isinstance(req["unit_rate_kobo"], int) else "not set"),
+            ("rework/chasing fee", _fee_text(req.get("fee_kobo"))),
             ("amount", _amount_text(req["amount_kobo"])),
         ]
         notes_html = "".join("<li>%s</li>" % esc(note) for note in notes)
@@ -607,14 +912,25 @@ def create_app(settings=None, **overrides):
             actions = []
             if req["decision"] == "NEW_ITEM":
                 actions.append(
+                    "<h4>Custom item &mdash; set a rate</h4>"
+                    "<p>No BOQ line matched this item. Set a custom unit rate for %s %s; "
+                    "add an optional rework/chasing fee if you had to chase or redo the work.</p>"
                     "<form method='post' action='/builder/projects/%s/requests/%d/price'>"
-                    "<label>Unit rate (NGN) <input name='unit_rate_ngn' inputmode='decimal' required></label> "
-                    "<button type='submit'>Set price</button></form>" % (esc(pid), req["id"])
+                    "<label>Custom unit rate (NGN) <input name='unit_rate_ngn' inputmode='decimal' required></label><br>"
+                    "<label>Rework/chasing fee (NGN, optional) <input name='rework_fee_ngn' inputmode='decimal'></label><br>"
+                    "<button type='submit' class='big'>Set price</button></form>"
+                    % (
+                        esc(req["billable_qty"] or ""),
+                        esc(extraction.get("unit") or "units"),
+                        esc(pid),
+                        req["id"],
+                    )
                 )
             if req["sendable"] and req["amount_kobo"] is not None:
                 actions.append(
                     "<form method='post' action='/builder/projects/%s/requests/%d/send'>"
-                    "<button type='submit'>Send to client for approval</button></form>" % (esc(pid), req["id"])
+                    "<button type='submit' class='big'>Send to client for approval</button></form>"
+                    % (esc(pid), req["id"])
                 )
             else:
                 if req["decision"] == "NEW_ITEM" and req["amount_kobo"] is None:
@@ -627,6 +943,36 @@ def create_app(settings=None, **overrides):
                     why = "not priced"
                 actions.append("<p class='muted'>Not sendable: %s</p>" % esc(why))
             parts.append("<div class='card'><h3>Actions</h3>%s</div>" % "".join(actions))
+
+            qtype = extraction.get("quantity_type") or "unknown"
+            qtype_options = "".join(
+                "<option value='%s'%s>%s</option>" % (value, " selected" if value == qtype else "", label)
+                for value, label in (
+                    ("additional", "Extra (on top of the contract)"),
+                    ("total", "Total (full amount)"),
+                    ("unknown", "Not sure"),
+                )
+            )
+
+            def _field(label, name, value, extra=""):
+                return "<label>%s <input name='%s' value='%s'%s></label><br>" % (
+                    esc(label), name, esc("" if value is None else value), extra,
+                )
+
+            edit_form = (
+                "<form method='post' action='/builder/projects/%s/requests/%d/edit'>" % (esc(pid), req["id"])
+                + _field("Item / work (plain words)", "item", extraction.get("item"), " maxlength='200'")
+                + _field("Quantity (number)", "quantity", extraction.get("quantity"), " inputmode='decimal' maxlength='30'")
+                + "<label>Quantity is <select name='quantity_type'>%s</select></label><br>" % qtype_options
+                + _field("Unit (bags, pieces, trips...)", "unit", extraction.get("unit"), " maxlength='40'")
+                + _field("Where on site", "location", extraction.get("location"), " maxlength='120'")
+                + _field("What was asked to do", "action", extraction.get("action"), " maxlength='300'")
+                + _field("Who asked", "who_asked", extraction.get("who_asked"), " maxlength='120'")
+                + "<button type='submit' class='big'>Save and re-check</button></form>"
+                "<p class='muted'>Saving re-checks the BOQ rules and keeps this request as a draft. "
+                "Nothing is sent automatically.</p>"
+            )
+            parts.append("<div class='card'><h3>Check or edit the details</h3>%s</div>" % edit_form)
         elif req["status"] == "sent":
             parts.append(
                 "<div class='card'><h3>Waiting for client</h3>"
@@ -645,8 +991,68 @@ def create_app(settings=None, **overrides):
         parts.append("<p><a href='/builder/projects/%s'>Back to project</a></p>" % esc(pid))
         return page("Review card #%d" % req["id"], "".join(parts))
 
+    @app.post("/builder/projects/{pid}/requests/{rid}/edit")
+    def edit_request(
+        request: Request,
+        pid: str,
+        rid: int,
+        item: str = Form(""),
+        quantity: str = Form(""),
+        quantity_type: str = Form(""),
+        unit: str = Form(""),
+        location: str = Form(""),
+        action: str = Form(""),
+        who_asked: str = Form(""),
+    ):
+        refused = guard(request, is_post=True)
+        if refused is not None:
+            return refused
+        conn = db()
+        try:
+            project = store.get_project(conn, pid)
+            req = store.get_request(conn, pid, rid) if project else None
+            if project is None or req is None:
+                return page("Not found", "<p class='error'>Request not found in this project.</p>", status_code=404)
+            if req["status"] != "draft":
+                return page(
+                    "Edit refused",
+                    "<p class='error'>Only draft requests can be edited; this one is %s.</p>"
+                    "<p><a href='/builder/projects/%s/requests/%d'>Back</a></p>"
+                    % (esc(req["status"]), esc(pid), rid),
+                    status_code=409,
+                )
+            boq_lines = store.list_boq(conn, pid)
+            edited = gateway.normalize_extraction({
+                "action": action,
+                "item": item,
+                "quantity": quantity,
+                "quantity_type": quantity_type,
+                "unit": unit,
+                "location": location,
+                "who_asked": who_asked,
+            })
+            decision = rules.decide(edited, boq_lines)
+            try:
+                store.update_draft_decision(conn, pid, rid, extraction=edited, decision=decision)
+            except store.ConflictError as exc:
+                return page(
+                    "Edit refused",
+                    "<p class='error'>%s</p><p><a href='/builder/projects/%s/requests/%d'>Back</a></p>"
+                    % (esc(str(exc)), esc(pid), rid),
+                    status_code=409,
+                )
+        finally:
+            conn.close()
+        return RedirectResponse("/builder/projects/%s/requests/%d" % (pid, rid), status_code=303)
+
     @app.post("/builder/projects/{pid}/requests/{rid}/price")
-    def price_request(request: Request, pid: str, rid: int, unit_rate_ngn: str = Form("")):
+    def price_request(
+        request: Request,
+        pid: str,
+        rid: int,
+        unit_rate_ngn: str = Form(""),
+        rework_fee_ngn: str = Form(""),
+    ):
         refused = guard(request, is_post=True)
         if refused is not None:
             return refused
@@ -665,16 +1071,20 @@ def create_app(settings=None, **overrides):
                 rate_kobo = parse_naira_to_kobo(unit_rate_ngn)
                 if rate_kobo <= 0:
                     raise MoneyError("unit rate must be greater than zero")
-                amount_kobo = qty_times_rate_kobo(parse_qty(req["billable_qty"]), rate_kobo)
+                fee_text = (rework_fee_ngn or "").strip()
+                fee_kobo = parse_naira_to_kobo(fee_text) if fee_text else 0
+                qty = parse_qty(req["billable_qty"])
+                amount_kobo = qty_times_rate_kobo(qty, rate_kobo) + fee_kobo
             except MoneyError as exc:
                 return page(
                     "Price refused",
-                    "<p class='error'>Unit rate must be naira with up to 2 decimals and above zero (%s).</p>"
+                    "<p class='error'>Unit rate must be naira with up to 2 decimals and above zero (%s); "
+                    "the optional rework/chasing fee must be blank or naira with up to 2 decimals.</p>"
                     "<p><a href='/builder/projects/%s/requests/%d'>Back</a></p>" % (esc(str(exc)), esc(pid), rid),
                     status_code=400,
                 )
             try:
-                store.set_new_item_price(conn, pid, rid, rate_kobo, amount_kobo)
+                store.set_new_item_price(conn, pid, rid, rate_kobo, amount_kobo, fee_kobo)
             except store.ConflictError as exc:
                 return page("Price refused", "<p class='error'>%s</p>" % esc(str(exc)), status_code=409)
         finally:
@@ -696,18 +1106,28 @@ def create_app(settings=None, **overrides):
                 link = store.send_request(conn, pid, rid, settings.clock())
             except store.ConflictError as exc:
                 return page("Send refused", "<p class='error'>%s</p>" % esc(str(exc)), status_code=409)
+            project_name = project["name"]
+            company_name = project.get("company_name") or ""
         finally:
             conn.close()
         base = str(request.base_url).rstrip("/")
         url = "%s/approve/%s" % (base, link["token"])
+        share_who = ("%s (%s)" % (company_name, project_name)) if company_name else project_name
+        share_text = (
+            "Oga Said: please approve or reject this extra work for %s. "
+            "Amount: %s. Single-use link (expires %s): %s"
+            % (share_who, _amount_text(req.get("amount_kobo")), link["expires_at"], url)
+        )
+        wa_url = "https://wa.me/?text=" + urllib.parse.quote(share_text, safe="")
         body = (
             "<h2>Approval link created for request #%d</h2>"
             "<p>Send this single-use link to the client. It expires %s (72 hours) and works once.</p>"
             "<p class='amount'><a href='%s'>%s</a></p>"
+            "<p><a class='share' href='%s' target='_blank' rel='noopener noreferrer'>Share on WhatsApp</a></p>"
             "<p class='muted'>This link is shown only now; only a hash is stored. "
             "Opening the link never approves &mdash; the client must press Approve or Reject.</p>"
             "<p><a href='/builder/projects/%s/requests/%d'>Back to review card</a></p>"
-            % (rid, esc(link["expires_at"]), esc(url), esc(url), esc(pid), rid)
+            % (rid, esc(link["expires_at"]), esc(url), esc(url), esc(wa_url), esc(pid), rid)
         )
         return page("Approval link", body, status_code=200)
 
@@ -771,6 +1191,7 @@ def create_app(settings=None, **overrides):
                 "decision": value,
                 "decided_at": link["decided_at"],
                 "project_name": link["project_name"],
+                "company_name": link.get("company_name") or "",
                 "link_id": link["link_id"],
             }
             if req is None:
@@ -800,19 +1221,68 @@ def create_app(settings=None, **overrides):
             ev_text = "not uploaded to Box: Box gateway/folder not configured (%s)" % (result.get("error") or "")
         else:
             ev_text = "Box upload failed: %s" % (result.get("error") or "unknown error")
+        receipt_links = (
+            "<p><a href='/receipt/%s.txt'>Download text receipt</a> &nbsp; "
+            "<a href='/receipt/%s.pdf'>Download PDF receipt</a></p>" % (esc(token), esc(token))
+        )
+        company = (link.get("company_name") or "").strip()
+        brand = "<h2>%s</h2>" % esc(company) if company else ""
         body = (
-            "<h2>%s recorded</h2>"
+            "%s<h2>%s recorded</h2>"
             "<p>Request #%d &mdash; %s.</p>"
             "<p class='amount'>Amount: %s</p>"
             "<p>Evidence: %s</p>"
-            "<p class='muted'>This single-use link is now spent; opening or re-sending it shows 'already used'.</p>"
+            "%s"
+            "<p class='muted'>This single-use link is now spent; opening or re-sending it shows 'already used'. "
+            "Keep the receipt for your records.</p>"
         ) % (
+            brand,
             word,
             link["request_id"],
             esc(link["project_name"]),
             esc(_amount_text(link.get("amount_kobo"))),
             esc(ev_text),
+            receipt_links,
         )
         return page("%s recorded" % word, body, status_code=200)
+
+    def _receipt_response(token, fmt):
+        conn = db()
+        try:
+            link = store.get_link(conn, token)
+        finally:
+            conn.close()
+        if link is None:
+            return page("Receipt not found", "<p class='error'>This receipt link is not valid.</p>", status_code=404)
+        if link.get("used_at") is None:
+            return page(
+                "Receipt not ready",
+                "<p class='error'>The receipt is available only after the client approves or rejects. "
+                "Nothing was changed.</p>",
+                status_code=409,
+            )
+        decision = link.get("link_decision") or link.get("request_decision") or "decided"
+        if fmt == "pdf":
+            data = receipt.build_pdf_receipt(link)
+            media_type = "application/pdf"
+            extension = "pdf"
+        else:
+            data = receipt.build_text_receipt(link).encode("utf-8")
+            media_type = "text/plain"
+            extension = "txt"
+        filename = "oga-said-receipt-request-%s-%s.%s" % (link["request_id"], decision, extension)
+        return Response(
+            content=data,
+            media_type=media_type,
+            headers={"Content-Disposition": 'attachment; filename="%s"' % filename},
+        )
+
+    @app.get("/receipt/{token}.txt")
+    def receipt_txt(token: str):
+        return _receipt_response(token, "txt")
+
+    @app.get("/receipt/{token}.pdf")
+    def receipt_pdf(token: str):
+        return _receipt_response(token, "pdf")
 
     return app

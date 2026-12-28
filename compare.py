@@ -54,17 +54,66 @@ def _contains(haystack, needle):
     return any(haystack[i:i + width] == needle for i in range(len(haystack) - width + 1))
 
 
+# Trade-slang / Pidgin wording -> plain BOQ wording (both directions are tried
+# as phrase substitutions on normalized tokens; sizes and grades still have to
+# match because only these exact phrases are rewritten).
+_ALIAS_SUBSTITUTIONS = (
+    (("pop", "cornice"), ("pop", "ceiling", "cornice")),
+    (("pop",), ("pop", "ceiling")),
+    (("parlour",), ("living", "room")),
+    (("parlor",), ("living", "room")),
+    (("sitting", "room"), ("living", "room")),
+    (("lounge",), ("living", "room")),
+    (("socket",), ("socket", "outlet")),
+    (("wall", "socket"), ("socket", "outlet")),
+    (("power", "point"), ("socket", "outlet")),
+)
+
+
+def _replace_phrase(seq, pattern, replacement):
+    width = len(pattern)
+    for i in range(len(seq) - width + 1):
+        if seq[i:i + width] == pattern:
+            yield seq[:i] + replacement + seq[i + width:]
+
+
+def _alias_variants(tokens):
+    start = tuple(tokens)
+    seen = {start}
+    frontier = [start]
+    for _ in range(3):
+        nxt = []
+        for seq in frontier:
+            for pattern, replacement in _ALIAS_SUBSTITUTIONS:
+                for left, right in ((pattern, replacement), (replacement, pattern)):
+                    for new_seq in _replace_phrase(seq, left, right):
+                        if new_seq not in seen:
+                            seen.add(new_seq)
+                            nxt.append(new_seq)
+        frontier = nxt
+        if not frontier:
+            break
+    return seen
+
+
 def item_matches(expected_item, got_item):
     """Expected tokens must equal the got tokens or appear in order inside them.
     e.g. expected "tiles" matches got "floor tiles"; expected "sharp sand" does
-    NOT match got "sand" (material grade was said and must not be dropped)."""
+    NOT match got "sand" (material grade was said and must not be dropped).
+    Trade slang is expanded with fixed phrase aliases (sockets, POP cornice,
+    parlour) before the same ordered match is applied."""
     expected = normalize_text(expected_item)
     got = normalize_text(got_item)
     if not expected:
         return not got
     if not got:
         return False
-    return got == expected or _contains(got, expected)
+    got_variants = _alias_variants(got)
+    for exp in _alias_variants(expected):
+        for variant in got_variants:
+            if variant == exp or _contains(variant, exp):
+                return True
+    return False
 
 
 def normalize_quantity(value):

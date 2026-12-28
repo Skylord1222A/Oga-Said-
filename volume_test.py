@@ -85,6 +85,8 @@ PASSCODE = "volume-test-passcode"
 PINECONE_BASE = "https://gw.example/pinecone/conn_1"
 TOP_K = keyword_search.TOP_K
 TOKEN_RE = re.compile(r"/approve/([A-Za-z0-9_-]{20,})")
+PENDING_RE = re.compile(r"name='pending' value='([A-Za-z0-9_-]+)'")
+RECORDER_TAG = '<script src="/static/recorder.js" defer></script>'
 
 VOL_BOQ_CSV = (
     "line_no,description,unit,qty,rate_ngn\n"
@@ -467,10 +469,15 @@ class World:
         return resp.location.rsplit("/", 1)[1]
 
     def import_boq_http(self, client, pid, csv_text=VOL_BOQ_CSV, filename="boq.csv"):
-        return client.post_multipart(
+        upload = client.post_multipart(
             "/builder/projects/%s/boq" % pid,
             [("file", filename, "text/csv", csv_text.encode("utf-8"))],
         )
+        if upload.status != 200:
+            return upload
+        match = PENDING_RE.search(upload.text)
+        req(match is not None, "BOQ preview page has no pending token (status %s)" % upload.status)
+        return client.post_form("/builder/projects/%s/boq/confirm" % pid, {"pending": match.group(1)})
 
     def upload_note_http(self, client, pid, audio_bytes, transcript, extraction, filename="note.wav"):
         self.voice.add(audio_bytes, transcript, extraction)
@@ -1942,8 +1949,10 @@ def gen_auth_link(h, world):
 
 def _page_safe(text, label=""):
     low = text.lower()
-    for bad in ("<script", "<img", "<svg", "<iframe", "<details", "<math"):
+    for bad in ("<img", "<svg", "<iframe", "<details", "<math"):
         req(bad not in low, "%s: raw %s tag present" % (label, bad))
+    req(low.count("<script") == low.count(RECORDER_TAG),
+        "%s: untrusted script tag present" % label)
     req(low.count("<style") == 1, "%s: unexpected extra style tag" % label)
     req(low.count("<body") == 1, "%s: unexpected extra body tag" % label)
     req('<a href="javascript:' not in low, "%s: javascript href present" % label)

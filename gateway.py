@@ -195,6 +195,7 @@ Rules:
 - location: where on the site or in the building, if said, else null.
 - who_asked: a person or trade named as the source of the request (e.g. "plumber", "client", "foreman"), if said, else null.
 - action: a short verb phrase for what is being asked (e.g. "add more cement"), else null.
+- Nigerian Pidgin and trade slang: understand local wording. Map trade slang to plain item names: "sockets" -> "socket outlet" (keep any fitting size said), "POP cornice" -> "POP ceiling cornice", "parlour" -> living room (location). Add wording such as "Oga say make we add", "make we add", "abeg add", "join am" means an additional quantity (quantity_type "additional") when a number is said. Removal or change wording such as "comot", "no need", "change am" is change wording: keep it in action and do not treat it as an addition.
 - Use JSON null (not the string "null") for anything not said."""
 
 

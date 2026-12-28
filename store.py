@@ -23,6 +23,7 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS projects (
     id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
+    company_name TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL
 );
 CREATE TABLE IF NOT EXISTS boq_lines (
@@ -54,6 +55,7 @@ CREATE TABLE IF NOT EXISTS requests (
     matched_description TEXT,
     billable_qty TEXT,
     unit_rate_kobo INTEGER,
+    fee_kobo INTEGER NOT NULL DEFAULT 0,
     amount_kobo INTEGER,
     sendable INTEGER NOT NULL DEFAULT 0,
     evidence_status TEXT NOT NULL DEFAULT 'none',
@@ -155,6 +157,11 @@ def _ensure_columns(conn) -> None:
         conn.execute("ALTER TABLE requests ADD COLUMN search_engine TEXT NOT NULL DEFAULT 'keyword'")
     if "search_fallback" not in columns:
         conn.execute("ALTER TABLE requests ADD COLUMN search_fallback TEXT")
+    if "fee_kobo" not in columns:
+        conn.execute("ALTER TABLE requests ADD COLUMN fee_kobo INTEGER NOT NULL DEFAULT 0")
+    project_columns = {row[1] for row in conn.execute("PRAGMA table_info(projects)").fetchall()}
+    if "company_name" not in project_columns:
+        conn.execute("ALTER TABLE projects ADD COLUMN company_name TEXT NOT NULL DEFAULT ''")
 
 
 @contextmanager
@@ -171,14 +178,33 @@ def transaction(conn):
 
 # projects ----------------------------------------------------------------
 
-def create_project(conn, name, now) -> str:
+def _clean_company_name(company_name) -> str:
+    clean = " ".join(str(company_name or "").split())
+    if len(clean) > 100:
+        raise StoreError("company name must be 100 characters or fewer")
+    return clean
+
+
+def create_project(conn, name, now, company_name="") -> str:
     name = " ".join(str(name).split())
     if not name or len(name) > 80:
         raise StoreError("project name must be 1-80 characters")
+    clean_company = _clean_company_name(company_name)
     pid = secrets.token_hex(6)
     with transaction(conn):
-        conn.execute("INSERT INTO projects (id, name, created_at) VALUES (?,?,?)", (pid, name, iso(now)))
+        conn.execute(
+            "INSERT INTO projects (id, name, company_name, created_at) VALUES (?,?,?,?)",
+            (pid, name, clean_company, iso(now)),
+        )
     return pid
+
+
+def set_company_name(conn, project_id, company_name) -> None:
+    clean = _clean_company_name(company_name)
+    with transaction(conn):
+        cursor = conn.execute("UPDATE projects SET company_name=? WHERE id=?", (clean, project_id))
+        if cursor.rowcount != 1:
+            raise NotFoundError("project not found")
 
 
 def list_projects(conn) -> list[dict]:
@@ -215,6 +241,25 @@ def import_boq(conn, project_id, lines) -> None:
                     line["amount_kobo"],
                 ),
             )
+
+
+def project_totals(conn, project_id) -> dict:
+    """Original BOQ + approved extras = New Contract Sum (integer kobo)."""
+    original = conn.execute(
+        "SELECT COALESCE(SUM(amount_kobo), 0) FROM boq_lines WHERE project_id=?", (project_id,)
+    ).fetchone()[0]
+    approved = conn.execute(
+        "SELECT COALESCE(SUM(amount_kobo), 0) FROM requests"
+        " WHERE project_id=? AND status='approved' AND amount_kobo IS NOT NULL",
+        (project_id,),
+    ).fetchone()[0]
+    original = int(original or 0)
+    approved = int(approved or 0)
+    return {
+        "original_kobo": original,
+        "approved_extras_kobo": approved,
+        "new_contract_kobo": original + approved,
+    }
 
 
 def list_boq(conn, project_id) -> list[dict]:
@@ -277,15 +322,45 @@ def list_requests(conn, project_id) -> list[dict]:
     return [dict(row) for row in rows]
 
 
-def set_new_item_price(conn, project_id, request_id, unit_rate_kobo, amount_kobo) -> None:
+def set_new_item_price(conn, project_id, request_id, unit_rate_kobo, amount_kobo, fee_kobo=0) -> None:
     with transaction(conn):
         cursor = conn.execute(
-            "UPDATE requests SET unit_rate_kobo=?, amount_kobo=?, sendable=1"
+            "UPDATE requests SET unit_rate_kobo=?, fee_kobo=?, amount_kobo=?, sendable=1"
             " WHERE id=? AND project_id=? AND status='draft' AND decision='NEW_ITEM'",
-            (unit_rate_kobo, amount_kobo, request_id, project_id),
+            (unit_rate_kobo, fee_kobo, amount_kobo, request_id, project_id),
         )
         if cursor.rowcount != 1:
             raise ConflictError("a unit rate can only be set on a draft NEW_ITEM request")
+
+
+def update_draft_decision(conn, project_id, request_id, *, extraction, decision) -> None:
+    """Builder edit of a draft: store the edited extraction and the fresh
+    decision (MORE_OF_ITEM is priced from the BOQ again; NEW_ITEM/UNSURE have
+    no price and need a custom rate). The request stays a draft and is never
+    sent from here."""
+    with transaction(conn):
+        cursor = conn.execute(
+            "UPDATE requests SET extraction_json=?, decision=?, reason=?, notes_json=?,"
+            " matched_line_no=?, matched_description=?, billable_qty=?, unit_rate_kobo=?,"
+            " fee_kobo=0, amount_kobo=?, sendable=?"
+            " WHERE id=? AND project_id=? AND status='draft'",
+            (
+                json.dumps(extraction, ensure_ascii=False),
+                decision["decision"],
+                decision["reason"],
+                json.dumps(decision.get("notes") or [], ensure_ascii=False),
+                decision.get("matched_line_no"),
+                decision.get("matched_description"),
+                decision.get("billable_qty"),
+                decision.get("unit_rate_kobo"),
+                decision.get("amount_kobo"),
+                1 if decision.get("sendable") else 0,
+                request_id,
+                project_id,
+            ),
+        )
+        if cursor.rowcount != 1:
+            raise ConflictError("only draft requests can be edited")
 
 
 # sessions ----------------------------------------------------------------
@@ -309,6 +384,15 @@ def session_valid(conn, token, now) -> bool:
     return now < parse_iso(row["expires_at"])
 
 
+def touch_session(conn, token, now, ttl_hours=SESSION_TTL_HOURS) -> None:
+    """Slide an active session forward from now (12 h idle timeout)."""
+    with transaction(conn):
+        conn.execute(
+            "UPDATE sessions SET expires_at=? WHERE token_hash=?",
+            (iso(now + timedelta(hours=ttl_hours)), hash_token(token)),
+        )
+
+
 def delete_session(conn, token) -> None:
     if not token:
         return
@@ -323,11 +407,11 @@ SELECT l.id AS link_id, l.request_id, l.project_id, l.token_hash,
        l.created_at AS link_created_at, l.expires_at AS link_expires_at,
        l.used_at, l.decision AS link_decision, l.decided_at,
        r.status AS request_status, r.decision AS request_decision, r.reason,
-       r.amount_kobo, r.unit_rate_kobo, r.billable_qty, r.matched_line_no,
+       r.amount_kobo, r.unit_rate_kobo, r.fee_kobo, r.billable_qty, r.matched_line_no,
        r.matched_description, r.transcript, r.extraction_json,
        r.created_at AS request_created_at, r.audio_name,
        r.evidence_status, r.evidence_file_id, r.evidence_name, r.evidence_error,
-       p.name AS project_name
+       p.name AS project_name, p.company_name AS company_name
 FROM approval_links l
 JOIN requests r ON r.id = l.request_id
 JOIN projects p ON p.id = l.project_id

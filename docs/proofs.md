@@ -5,6 +5,9 @@ Nothing is estimated or invented. Each batch is labelled **Live** (real
 Deepgram / Gemini / Pinecone / Box through Fly.io Sprites connectors) or
 **Offline** (local fakes, stub gateways, temp SQLite, no network).
 The 2026-12-28 local runs were executed at 23:2x UTC on 2026-12-27.
+The builder-feedback build local tests + volume rerun were executed on
+2026-12-28 01:0x–01:36 UTC; its Sprite deploy/tests ran 2026-12-28 ~01:2x UTC;
+the service restart and live E2E ran 2026-12-28 23:07–23:11 UTC.
 
 Raw artifacts live in the git-ignored `runs/` directory; their SHA-256 hashes
 are listed at the end so copies can be checked.
@@ -25,12 +28,19 @@ are listed at the end so copies can be checked.
 | Persistent systemd service: start, SIGKILL recovery, manual restart | 2026-12-27 22:24–22:26 | Live | active, login 200 local + external, wrong passcode 401 | — |
 | Stage 2 deploy (Pinecone-first app) + restart | 2026-12-27 22:38:03 | Live | active PID 1518, login 200 local + external, DB migrated | — |
 | Live E2E #2 — Pinecone first, with fallback | 2026-12-27 22:40:28 | Live | `search_engine=pinecone`, `MORE_OF_ITEM` NGN 37,000, approved, Box zip uploaded, replay 410 | **0** |
-| Volume + adversarial harness — 1000 deterministic cases (`volume_test.py`) | 2026-12-28 local (2026-12-27 23:26:04 UTC) | Offline/stubbed | **1000/1000 PASS**, 0 failed | **0** |
-| Automated test suite, local Windows venv | 2026-12-28 local | Offline | **185/185 OK** | **0** |
-| Automated test suite, plain `py -3` (no FastAPI) | 2026-12-28 local | Offline | 160 OK, **25 skipped** | **0** |
-| Automated test suite, Sprite `~/oga-said/.venv` | 2026-12-28 local | Offline | **185/185 OK** (7.476 s) | **0** |
+| Volume + adversarial harness — 1000 deterministic cases (`volume_test.py`, before feedback build) | 2026-12-28 local (2026-12-27 23:26:04 UTC) | Offline/stubbed | **1000/1000 PASS**, 0 failed | **0** |
+| Volume + adversarial harness rerun on the builder-feedback build (`volume_test.py`) | 2026-12-28 01:36:07 UTC | Offline/stubbed | **1000/1000 PASS**, 0 failed | **0** |
+| Automated test suite, local Windows venv (before feedback build) | 2026-12-28 local | Offline | **185/185 OK** | **0** |
+| Automated test suite, plain `py -3` (before feedback build) | 2026-12-28 local | Offline | 160 OK, **25 skipped** | **0** |
+| Automated test suite, Sprite `~/oga-said/.venv` (before feedback build) | 2026-12-28 local | Offline | **185/185 OK** (7.476 s) | **0** |
+| Automated test suite, local Windows `.venv` (builder-feedback build) | 2026-12-28 01:2x UTC | Offline | **245/245 OK** (188.404 s, 0 skipped) | **0** |
+| Automated test suite, plain `py -3` (builder-feedback build) | 2026-12-28 01:2x UTC | Offline | **182 OK + 63 web tests skipped** (10.439 s) | **0** |
+| Automated test suite, Sprite `~/oga-said/.venv` (builder-feedback build) | 2026-12-28 01:26:58 UTC | Offline | **245/245 OK** (16.185 s) | **0** |
 | Live deploy of removal/change fix + restart | 2026-12-28 local | Live | active PID 2027, `NRestarts=0`, login 200 local + external | — |
-| Secret/private-file scan + ignore audit | 2026-12-28 | Offline | clean (see §3.3) | — |
+| Deploy of builder-feedback build + restart | 2026-12-28 23:07:46 UTC | Live | active `MainPID=2325`, `NRestarts=0`; local login 200, external login 200, external `/static/recorder.js` 200 (CSP present) | — |
+| Live E2E #3 (builder-feedback build), run 1 | 2026-12-28 23:09:50–23:10:16 UTC | Live | flow completed: `.xlsx` preview→confirm, real voice `MORE_OF_ITEM` NGN 37,000, custom edit + price, Send, approve, Box zip uploaded (file id `2685058134260`); harness **25/28** because of 3 harness-check bugs (header casing, recorder check on the wrong page; §2.10), `search_engine=keyword` (Pinecone not ready after 15 s) | 1 (harness) |
+| Live E2E #3 (builder-feedback build), clean rerun | 2026-12-28 23:10:49–23:11:20 UTC | Live | **28/28 checks PASS**, `search_engine=pinecone` (no fallback), `MORE_OF_ITEM` NGN 37,000, edit→custom NGN 155,001 (fee NGN 5,000)→edit back→NGN 37,000, WhatsApp share link, receipts `.txt`/`.pdf`, Box zip `oga-said-36990e7c2539-request-4-approved.zip` (file id `2685060993588`), totals 4,686,000 + 37,000 = 4,723,000, replay **410** | **0** |
+| Secret/private-file scan + ignore audit (builder-feedback build) | 2026-12-28 | Offline | clean (43 commit-eligible files; see §3.3) | — |
 | Builder validation — pre-pilot builder replies (role-only, no names) | 2026-12-28 | Field feedback, self-reported (not usage, not live API) | **10 builders replied**: 8 completed approval/rejection, 1 stopped before client link, 1 dashboard-only; stated WTP **₦2,000–15,000/month**; **0 paying users, 0 revenue** | — |
 | Cold boot (Sprite reboot) | — | — | **not tested** | — |
 
@@ -225,6 +235,67 @@ was restarted.
 No live Deepgram/Gemini/Pinecone/Box call was made for this deploy or for the
 1000-case run.
 
+### 2.10 Live E2E #3 — builder-feedback build — 2026-12-28 23:09–23:11 UTC, Live (Deepgram + Gemini + Pinecone + Box)
+
+Script: `runs/e2e_feedback.py` (git-ignored; reads the passcode from
+`OGASAID_PASSCODE` in the Sprite's `service.env`; prints no passcode, approval
+tokens or gateway URLs). Sanitized output: `runs/e2e_feedback.log`.
+
+**Run 1 (harness checks 25/28, exit 1 — harness-only bugs).** Project
+`c4ed6ed0c253`, request 3, created `2026-12-28T23:09:50.503168+00:00`; approved;
+Box zip `oga-said-c4ed6ed0c253-request-3-approved.zip` (file id
+`2685058134260`). The full builder flow completed, but 3 checks failed because
+of bugs in the throwaway test script, not the app: (a) Starlette lowercases
+response header names, so mixed-case header lookups in the script missed
+`content-disposition`/`content-type`; (b) the recorder assertion looked at the
+review card instead of the project page, where the hold-to-record form lives;
+and the script only waited 15 s after BOQ import, so Pinecone was not indexed
+yet and search fell back to keyword (`search_engine=keyword`,
+`search_fallback=pinecone returned no usable matches`). The script was fixed
+(lowercase header lookups, recorder check on the project page, 30 s wait); no
+product change was needed. The script is not committed.
+
+**Run 2 (clean rerun, 28/28 checks PASS, exit 0).** Project `36990e7c2539`
+(created `2026-12-28T23:10:48.986162+00:00`), request 4 (created
+`2026-12-28T23:11:19.907671+00:00`), decided at
+`2026-12-28T23:11:20.039227+00:00`, link expiry
+`2026-12-31T23:11:20.020842+00:00`.
+
+| check | live result |
+| - | - |
+| Login with real passcode, create project with company name "Chinedu Builders Ltd" | 303 → project page |
+| Build `.xlsx` from `tests/boq-demo.csv` (8 lines, NGN 4,686,000.00) via `tests/xlsx_helper.py`, upload for preview | 200 preview, **0** BOQ lines saved, nothing imported yet |
+| Confirm the preview | 303 → 8 BOQ lines; dashboard totals 4,686,000.00 / 0.00 / 4,686,000.00 |
+| Upload real Nigerian voice note `tests/audio-real/case01.m4a` (after 30 s Pinecone wait) | request 4: `MORE_OF_ITEM`, socket outlet, line 1, **3,700,000 kobo (NGN 37,000.00)**, sendable; `search_engine=pinecone`, **no fallback** |
+| Review card | "In plain words" summary, "Check or edit the details"; project page has hold-to-record button + upload fallback |
+| Edit draft to custom item "chandelier" | `NEW_ITEM`, not priced, custom-rate prompt shown, draft only, no link created |
+| Custom price 75000.50 + rework fee 5000 | unit rate 7,500,050 kobo, fee 500,000 kobo, amount **15,500,100 kobo (NGN 155,001.00)**, draft only, no links |
+| Edit back to the original extraction | re-priced `MORE_OF_ITEM` **3,700,000 kobo**, fee 0, sendable |
+| Send | one single-use link; send page WhatsApp share (`wa.me`) text decodes to the exact approval URL and names the company, project, amount and "Single-use link" |
+| Receipt before decision | **409** |
+| GET approval page | 200 branded ("Chinedu Builders Ltd", requested/sent/expiry timestamps, fee none, amount NGN 37,000.00); GET never approves (still sent) |
+| POST approve | decision recorded; Box evidence zip uploaded: `oga-said-36990e7c2539-request-4-approved.zip` (file id `2685060993588`) |
+| Receipts after decision | `.txt` and `.pdf` both 200 with correct type/filename, content matches, no token inside |
+| Dashboard totals | Original BOQ 4,686,000.00 + Approved Extras 37,000.00 = **New Contract Sum 4,723,000.00** |
+| Replay approval GET and POST | **410**, decision unchanged |
+
+Script summary line: `E2E_FEEDBACK_CHECKS total=28 passed=28 failed=0`, exit **0**.
+
+### 2.11 Deploy of the builder-feedback build + restart — 2026-12-28, Live (deploy only)
+
+The builder-feedback app and test files were sent to `/home/sprite/oga-said`
+with a tar stream over `sprite exec --stdin`; `__pycache__` and
+`tests/__pycache__` were cleared. No live API call was made for the deploy or
+the Sprite tests.
+
+| step | result |
+| - | - |
+| Sprite offline suite `.venv/bin/python -m unittest discover -s tests -p "test_*.py"` | **Ran 245 tests in 16.185s … OK**, exit **0** |
+| `sudo systemctl restart oga-said.service` | active; `MainPID=2325`, `NRestarts=0` |
+| Local login `http://127.0.0.1:8080/builder/login` on the Sprite | HTTP **200** |
+| External login `https://fierce-amber-dragon-cam6c.sprites.app/builder/login` | HTTP **200** |
+| External `https://fierce-amber-dragon-cam6c.sprites.app/static/recorder.js` | HTTP **200** (`application/javascript`), CSP header present |
+
 ---
 
 ## 3. Offline batches
@@ -236,16 +307,22 @@ local stub HTTP servers on `127.0.0.1`; SQLite and audio files are temporary.
 
 | environment | command | result | exit |
 | - | - | - | - |
-| Local Windows `.venv` (Python 3.12.1, FastAPI 0.168.5, uvicorn 0.58.0) | `.venv/Scripts/python.exe -m unittest discover -s tests -p "test_*.py" -v` | **Ran 185 tests … OK** | **0** |
-| Local plain `py -3` (Python 3.12.1, no FastAPI) | `py -3 -m unittest discover -s tests -p "test_*.py"` | **Ran 160 tests … OK (skipped=25)** | **0** |
-| Sprite `fierce-amber-dragon` (Python 3.14.8, same deps) | `.venv/bin/python -m unittest discover -s tests -p "test_*.py"` | **Ran 185 tests in 7.476s … OK** | **0** |
+| Local Windows `.venv` (Python 3.12.1, FastAPI 0.168.5, uvicorn 0.58.0) — builder-feedback build (2026-12-28 01:2x UTC) | `.venv/Scripts/python.exe -m unittest discover -s tests -p "test_*.py" -v` | **Ran 245 tests in 188.404s … OK** (0 skipped) | **0** |
+| Local plain `py -3` (Python 3.12.1, no FastAPI) — builder-feedback build | `py -3 -m unittest discover -s tests -p "test_*.py"` | **Ran 245 tests in 10.439s … OK (skipped=63)** | **0** |
+| Sprite `fierce-amber-dragon` (Python 3.14.8, same deps) — builder-feedback build (log 2026-12-28 01:26:58 UTC) | `.venv/bin/python -m unittest discover -s tests -p "test_*.py"` | **Ran 245 tests in 16.185s … OK** | **0** |
+| Local Windows `.venv` — before feedback build (2026-12-28 local) | same | **Ran 185 tests … OK** | **0** |
+| Local plain `py -3` — before feedback build | same | **Ran 160 tests … OK (skipped=25)** | **0** |
+| Sprite `fierce-amber-dragon` — before feedback build | same | **Ran 185 tests in 7.476s … OK** | **0** |
 
-The 25 skipped tests on plain `py -3` are `tests/test_core_web.py`
-(web/API tests require FastAPI/uvicorn). The earlier 2026-12-27 run of the same
-suite (before the removal/change regression test) was 184 OK local / 184 OK
-Sprite / 159 OK + 25 skipped `py -3`; see §2.7.
+The 63 skipped tests on plain `py -3` are `tests/test_core_web.py` (25) and
+`tests/test_feedback_web.py` (38) — the web/API tests require FastAPI/uvicorn.
+The 245-test count is 185 + 60 new tests for the builder-feedback build
+(`test_slang.py` 10, `test_boq_xlsx.py` 6, `test_receipt.py` 6,
+`test_feedback_web.py` 38). The earlier 2026-12-27 run (before the
+removal/change regression test) was 184 OK local / 184 OK Sprite / 159 OK + 25
+skipped `py -3`; see §2.7.
 
-Per-module counts (sum = 185):
+Per-module counts (sum = 245; **new** = added for the builder-feedback build):
 
 | module | tests | what it covers |
 | - | - | - |
@@ -254,10 +331,14 @@ Per-module counts (sum = 185):
 | `test_pipeline_stub.py` | 12 | CLI plumbing end-to-end against a local stub gateway (mock, not live) |
 | `test_money.py` | 9 | naira/kobo/quantity integer math |
 | `test_boq.py` | 8 | BOQ CSV validation and atomic errors |
+| `test_boq_xlsx.py` (**new**) | 6 | stdlib `.xlsx` reader: shared/inline strings, numeric cells, sheet/rel resolution, zip-size/entry/DTD/traversal guards, atomic errors |
 | `test_keyword_search.py` | 9 | tokenizer, ranking, top-3, determinism |
 | `test_rules.py` | 24 | `MORE_OF_ITEM` / `NEW_ITEM` / `IN_SCOPE` / `UNSURE`, kobo pricing, removal/change wording → `UNSURE` |
+| `test_slang.py` (**new**) | 10 | Pidgin/trade-slang aliases (sockets, POP cornice, parlour) and "Oga say make we add" → additional quantity, always with a builder-review note |
 | `test_evidence.py` | 13 | evidence zip contents/manifest, Box upload via stub, folder mismatch stops |
-| `test_core_web.py` | 25 | web flow, adversarial tests, Pinecone-first + fallback |
+| `test_receipt.py` (**new**) | 6 | text + minimal PDF receipts: brand, decision, timestamps, amount, fee, no token, PDF escaping/non-ASCII, transcript truncation |
+| `test_core_web.py` | 25 | web flow, adversarial tests, Pinecone-first + fallback (helpers follow preview→confirm) |
+| `test_feedback_web.py` (**new**) | 38 | recorder UI + CSP, mobile CSS, plain-words review card, CSV/XLSX preview→confirm and atomic errors, WhatsApp share, company branding + XSS, receipts before/after decision, contract totals, custom rate + rework fee, edit flow, sliding session + Secure flag |
 | `test_pinecone_search.py` | 12 | Pinecone request shapes, errors, offline compare run (legacy path) |
 | `test_boq_search.py` | 22 | project-scoped Pinecone, fallback matrix, DB migration |
 
@@ -266,6 +347,19 @@ Per-module counts (sum = 185):
 "Change … to", "replace … with", "reduce … by", "take out" and "instead of"
 (→ `UNSURE`, not sendable, no amount), while "add 5 bags cement" still prices
 as `MORE_OF_ITEM` (NGN 42,500.00 = 4,250,000 kobo).
+
+Builder-feedback coverage (60 new tests): hold-to-record script served as the
+single static script (CSP `script-src 'self'`, no network calls in the
+script), upload fallback still present, bigger mobile tap targets, plain-word
+review card, `.csv` and `.xlsx` preview → confirm with nothing saved on error
+and pending previews bound to session + project, single-use and 30 min expiry,
+WhatsApp share link containing the approval URL, company name on the approval
+page/receipt/evidence with escaping, receipts refused before decision (409)
+and available as text/PDF after approve/reject with no token, Original BOQ +
+Approved Extras = New Contract Sum (draft/sent/rejected/IN_SCOPE not counted),
+custom-rate prompt on `NEW_ITEM` + optional rework/chasing fee with strict
+money validation, builder edit re-running rules and never auto-sending, and
+sliding 12 h sessions with `Secure` cookie flag behind HTTPS.
 
 Adversarial coverage in `test_core_web.py`: prompt/HTML injection escaped and
 decision unchanged; hostile extra extraction keys dropped; transcript/BOQ text
@@ -354,16 +448,47 @@ Artifacts (git-ignored): `runs/volume_test_20261227T232604Z.json` (SHA-256
 `runs/volume_test_20261227T232604Z.csv` (SHA-256
 `a9b6b7c2d45288f347561728e0d5318e63304b9bed4995b099b8d95d3f9cb1d9`).
 
+**Rerun on the builder-feedback build — 2026-12-28 01:36:07 UTC — Offline/stubbed**
+
+After the feedback changes, the same harness (same seed `20261228`, same 1000
+cases, **no live API calls**) was rerun. The harness was updated only to follow
+the new preview → confirm BOQ import (`PENDING_RE` + confirm POST) and to
+whitelist the one new static script (`<script src="/static/recorder.js" defer>`)
+in the page-safety check, while still forbidding any other script, inline
+script, image, SVG or event handler.
+
+| field | value |
+| - | - |
+| command | `./.venv/Scripts/python.exe volume_test.py --out-dir runs` |
+| run timestamp (UTC) | 2026-12-28T01:36:07Z |
+| total | **1000** (target 1000, seed 20261228) |
+| passed | **1000** |
+| failed | **0** |
+| categories | R 300, M 110, K 120, S 130, A 160, I 120, P 60 — all passed |
+| exit code | **0** (`VOLUME TEST: PASS`) |
+
+Artifacts (git-ignored): `runs/volume_test_20261228T013607Z.json` (SHA-256
+`c681ac92cf8e9ec569504e72e321fc01d34b199291ba3d8b373b2609eee6d803`) and
+`runs/volume_test_20261228T013607Z.csv` (SHA-256
+`a9b6b7c2d45288f347561728e0d5318e63304b9bed4995b099b8d95d3f9cb1d9`). A
+pre-final run before the `store.update_draft_decision` fix
+(`runs/volume_test_20261228T011534Z.json`) also passed 1000/1000; the clean
+rerun above is the one quoted in the README.
+
 ### 3.3 Security / private-file scan — 2026-12-28, Offline
 
-Scope: everything that would be committed (repo minus `.gitignore` entries).
-Checked for: passcode values, gateway/connector URLs and connection ids, API
-key shapes, bearer tokens, approval tokens, `.env`/`service.env`, SQLite DBs,
-real audio. Result: **clean**; only placeholder/example strings in tests
-(`https://gw.example/...`, `conn_abc`, stub paths on `127.0.0.1`) and the
+Scope: everything that would be committed (repo minus `.gitignore` entries),
+rerun on the builder-feedback build (43 commit-eligible files). Checked for:
+passcode values, gateway/connector URLs and connection ids, API key shapes,
+bearer tokens, approval tokens, `.env`/`service.env`, SQLite DBs, real audio.
+Result: **clean**; only placeholder/example strings in tests
+(`https://gw.example/...`, `conn_abc`, `conn_b`, stub paths on `127.0.0.1`),
+private access only through `secrets.token_*` calls, env-var names, and the
 public app URL. `.gitignore` excludes `tests/audio/`, `tests/audio-real/`,
 audio extensions, `runs/`, `data/`, `.venv/`, `*.env`, `*.sqlite*`, `*.db`,
-key/pem files, `__pycache__/`.
+key/pem files, `__pycache__/`. The sanitized E2E log `runs/e2e_feedback.log`
+was also grepped for the passcode, approval tokens and gateway URLs: no
+matches.
 
 ### 3.4 Builder validation — pre-pilot replies — 2026-12-28, Field feedback (role-only, no names)
 
@@ -385,16 +510,18 @@ details** appear here or elsewhere in the repo.
 - Verbal extras agreed on site.
 - Unpaid or argued variations, cited at **₦65,000–520,000**.
 
-**Main requests:**
-- In-app voice recording
-- Excel BOQ import (the app currently imports CSV only)
-- WhatsApp share
-- Branded PDF receipt
-- Approved-extras total
-- Pidgin / trade-slang handling
+**Main requests (all built in the 2026-12-28 builder-feedback update):**
+- In-app voice recording — hold-to-record button on the project page; file upload stays as fallback
+- Excel BOQ import — `.csv` and `.xlsx`, validated and previewed before anything is saved
+- WhatsApp share — share button for the single-use client approval link
+- Branded PDF receipt — company name, timestamps, downloadable text + PDF receipt after approve/reject
+- Approved-extras total — Original BOQ + Approved Extras = New Contract Sum on the project page
+- Pidgin / trade-slang handling — sockets, POP cornice, parlour, "Oga say make we add"; builder review stays mandatory
 
-Only the CSV BOQ import exists today; the other requests are backlog, not
-built features. No paying users and no revenue are claimed.
+The requests were built and are covered by the offline suite (§3.1) and the
+offline/stubbed 1000-case harness (§3.2); they have **not** been re-tested with
+the 10 builders yet, so no post-build willingness-to-pay or usage claim is
+made. No paying users and no revenue are claimed.
 
 ---
 
@@ -445,8 +572,8 @@ built features. No paying users and no revenue are claimed.
 ```bash
 py -3 -m venv .venv
 ./.venv/Scripts/python.exe -m pip install -r requirements.txt
-./.venv/Scripts/python.exe -m unittest discover -s tests -p "test_*.py" -v   # 185 OK, exit 0
-py -3 -m unittest discover -s tests -p "test_*.py"                            # 160 OK, 25 skipped, exit 0
+./.venv/Scripts/python.exe -m unittest discover -s tests -p "test_*.py" -v   # 245 OK, exit 0
+py -3 -m unittest discover -s tests -p "test_*.py"                            # 182 OK, 63 skipped, exit 0
 ./.venv/Scripts/python.exe volume_test.py --out-dir runs                      # 1000/1000 PASS, 0 failed, exit 0
 ```
 
@@ -560,6 +687,18 @@ route) before a voice-note upload; the request row records
 `search_engine=keyword` and a masked `search_fallback` reason, and the review
 card still renders keyword matches.
 
+The builder-feedback E2E script lived in `runs/e2e_feedback.py` (git-ignored,
+not committed; reads `OGASAID_PASSCODE` from the environment and prints no
+passcode, approval token or gateway URL). It performs: login → create project
+with company name → build an `.xlsx` from `tests/boq-demo.csv` → upload for
+preview (assert 0 saved) → confirm 8 lines → wait 30 s → upload
+`tests/audio-real/case01.m4a` → check the `MORE_OF_ITEM` row and review card →
+edit draft to a custom item → price with rate + fee → edit back → Send → check
+the WhatsApp share link → receipt before decision (409) → GET approval page
+(branded, must not approve) → POST approve → check receipts (`.txt`/`.pdf`) →
+check contract totals → replay GET/POST (410). Its sanitized output is in
+`runs/e2e_feedback.log` and summarised in §2.10.
+
 ---
 
 ## 6. Artifact hashes (SHA-256, `runs/` is git-ignored)
@@ -579,6 +718,13 @@ card still renders keyword matches.
 | `sprite_tests_final.log` | `bb652cdc6767b7e95f7cebb444eb05c4d58d094b9c9b0a2ff9deac7b98e7c220` |
 | `volume_test_20261227T232604Z.json` | `6df07609358e2de79b7935db314e2f664288f59354d8945d1640c5982d983c34` |
 | `volume_test_20261227T232604Z.csv` | `a9b6b7c2d45288f347561728e0d5318e63304b9bed4995b099b8d95d3f9cb1d9` |
+| `volume_test_20261228T011534Z.json` | `bbeb1a30a58659ea57d845a5fcebe63320d4a733f0f1306669ef549f91b73194` |
+| `volume_test_20261228T013607Z.json` | `c681ac92cf8e9ec569504e72e321fc01d34b199291ba3d8b373b2609eee6d803` |
+| `volume_test_20261228T013607Z.csv` | `a9b6b7c2d45288f347561728e0d5318e63304b9bed4995b099b8d95d3f9cb1d9` |
+| `volume_test_feedback_final.log` | `cde04383c798d822fd2e4910ff223ae3010a4798407660320ede73ec11cbd610` |
+| `full_suite_venv.log` | `1148147555ff36ed62551b87cf919565fc1a41e78a50237f3f589ac76edffebf` |
+| `full_suite_py3.log` | `9195f83c389611aa1ef3aeabb7313ea572ef694cae0633e57afc45fcff87aa68` |
+| `e2e_feedback.log` | `0f7841bdffce0f1fd5c801a10f2129249554ab0ef000766c68def346a7b8177e` |
 
 The two `*_error.json` artifacts from the 2026-12-26 HTTP 404 attempts are also
 in `runs/` but contain the connector gateway URL, so they are intentionally not

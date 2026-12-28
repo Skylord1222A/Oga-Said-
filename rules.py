@@ -65,8 +65,19 @@ _CHANGE_PREFIXES = (
     "remov", "delet", "chang", "replac", "swap", "reduc", "cancel", "deduct",
     "amend", "modif", "revert", "correct", "credit", "refund", "omit", "omiss",
     "subtract", "substitut", "switch", "drop", "alter", "decreas", "revers",
+    "comot", "minus",
 )
-_CHANGE_PHRASES = (("take", "out"), ("take", "off"), ("instead", "of"), ("no", "longer"))
+_CHANGE_PHRASES = (
+    ("take", "out"), ("take", "off"), ("instead", "of"), ("no", "longer"),
+    ("no", "need"), ("no", "dey"), ("waka", "comot"),
+)
+# Nigerian Pidgin add wording: only used to resolve an "unknown" quantity_type
+# when the action clearly says "let us add ...". Builder review stays mandatory.
+_PIDGIN_ADD_PHRASES = (
+    ("oga", "say", "make", "we", "add"), ("make", "we", "add"),
+    ("oga", "say", "make", "we", "put"), ("make", "we", "put"),
+    ("abeg", "add"), ("add", "am"), ("join", "am"), ("add", "small"),
+)
 
 
 def _change_intent(action):
@@ -79,6 +90,17 @@ def _change_intent(action):
         for prefix in _CHANGE_PREFIXES:
             if token.startswith(prefix):
                 return token
+    return None
+
+
+def _pidgin_add_intent(action):
+    tokens = tuple(compare.normalize_text(action))
+    width = len(tokens)
+    for phrase in _PIDGIN_ADD_PHRASES:
+        n = len(phrase)
+        for i in range(width - n + 1):
+            if tokens[i:i + n] == phrase:
+                return " ".join(phrase)
     return None
 
 
@@ -159,6 +181,16 @@ def decide(extraction: dict, boq_lines: list[dict]) -> dict:
             matched_line=line,
         )
 
+    pidgin_note = None
+    if qtype == "unknown" and action:
+        pidgin = _pidgin_add_intent(action)
+        if pidgin:
+            qtype = "additional"
+            pidgin_note = (
+                "Pidgin add wording (%r) treated as an additional quantity; "
+                "the builder must review this card before sending." % pidgin
+            )
+
     if qtype == "unknown":
         return _result(
             UNSURE,
@@ -178,6 +210,7 @@ def decide(extraction: dict, boq_lines: list[dict]) -> dict:
             unit_rate_kobo=line["rate_kobo"],
             amount_kobo=amount,
             sendable=True,
+            notes=[pidgin_note] if pidgin_note else None,
         )
 
     # qtype == "total"

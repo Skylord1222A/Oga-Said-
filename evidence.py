@@ -46,6 +46,7 @@ def build_evidence_zip(request_row, audio_bytes, decision_info):
     price = {
         "project_id": project_id,
         "project_name": decision_info.get("project_name"),
+        "company_name": decision_info.get("company_name") or "",
         "request_id": request_id,
         "decision": request_row.get("decision"),
         "reason": request_row.get("reason"),
@@ -53,6 +54,7 @@ def build_evidence_zip(request_row, audio_bytes, decision_info):
         "matched_description": request_row.get("matched_description"),
         "billable_qty": request_row.get("billable_qty"),
         "unit_rate_kobo": request_row.get("unit_rate_kobo"),
+        "fee_kobo": request_row.get("fee_kobo") or 0,
         "amount_kobo": amount_kobo,
         "amount_ngn": format_kobo(amount_kobo) if isinstance(amount_kobo, int) else None,
         "extraction": extraction,
