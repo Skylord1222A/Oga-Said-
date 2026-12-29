@@ -1,0 +1,706 @@
+{
+  "label": "made-up text phrases for the 50-line confusing BOQ benchmark (no voice recordings; extractions written by hand to mirror the phrase)",
+  "made_up": true,
+  "cases": [
+    {
+      "file": "phrase01",
+      "expected_item": "cement 50kg",
+      "transcript": "We need 10 more bags of cement 50kg.",
+      "extraction": {
+        "action": "add cement",
+        "item": "cement 50kg",
+        "quantity": 10,
+        "quantity_type": "additional",
+        "unit": "bags",
+        "location": null,
+        "who_asked": null
+      }
+    },
+    {
+      "file": "phrase02",
+      "expected_item": "white cement 25kg",
+      "transcript": "Abeg add 20 bags of white cement 25kg.",
+      "extraction": {
+        "action": "add white cement",
+        "item": "white cement 25kg",
+        "quantity": 20,
+        "quantity_type": "additional",
+        "unit": "bags",
+        "location": null,
+        "who_asked": null
+      }
+    },
+    {
+      "file": "phrase03",
+      "expected_item": "rapid hardening cement 50kg",
+      "transcript": "Make we add 15 bags of rapid hardening cement 50kg.",
+      "extraction": {
+        "action": "add rapid hardening cement",
+        "item": "rapid hardening cement 50kg",
+        "quantity": 15,
+        "quantity_type": "additional",
+        "unit": "bags",
+        "location": null,
+        "who_asked": null
+      }
+    },
+    {
+      "file": "phrase04",
+      "expected_item": "portland cement 50kg",
+      "transcript": "Add 12 bags of portland cement 50kg.",
+      "extraction": {
+        "action": "add portland cement",
+        "item": "portland cement 50kg",
+        "quantity": 12,
+        "quantity_type": "additional",
+        "unit": "bags",
+        "location": null,
+        "who_asked": null
+      }
+    },
+    {
+      "file": "phrase05",
+      "expected_item": "portland cement 25kg",
+      "transcript": "Oga say make we add 8 bags of portland cement 25kg.",
+      "extraction": {
+        "action": "oga say make we add cement",
+        "item": "portland cement 25kg",
+        "quantity": 8,
+        "quantity_type": "additional",
+        "unit": "bags",
+        "location": null,
+        "who_asked": null
+      }
+    },
+    {
+      "file": "phrase06",
+      "expected_item": "cement 25kg",
+      "transcript": "We need 25 bags of cement 25kg.",
+      "extraction": {
+        "action": "add cement",
+        "item": "cement 25kg",
+        "quantity": 25,
+        "quantity_type": "additional",
+        "unit": "bags",
+        "location": null,
+        "who_asked": null
+      }
+    },
+    {
+      "file": "phrase07",
+      "expected_item": "sharp sand",
+      "transcript": "We go use 4 more trips of sharp sand.",
+      "extraction": {
+        "action": "add sharp sand",
+        "item": "sharp sand",
+        "quantity": 4,
+        "quantity_type": "additional",
+        "unit": "trips",
+        "location": null,
+        "who_asked": null
+      }
+    },
+    {
+      "file": "phrase08",
+      "expected_item": "plaster sand",
+      "transcript": "Add 6 trips of plaster sand.",
+      "extraction": {
+        "action": "add plaster sand",
+        "item": "plaster sand",
+        "quantity": 6,
+        "quantity_type": "additional",
+        "unit": "trips",
+        "location": null,
+        "who_asked": null
+      }
+    },
+    {
+      "file": "phrase09",
+      "expected_item": "river sand",
+      "transcript": "Need 5 trips of river sand.",
+      "extraction": {
+        "action": "add river sand",
+        "item": "river sand",
+        "quantity": 5,
+        "quantity_type": "additional",
+        "unit": "trips",
+        "location": null,
+        "who_asked": null
+      }
+    },
+    {
+      "file": "phrase10",
+      "expected_item": "filling sand",
+      "transcript": "Add 10 trips of filling sand.",
+      "extraction": {
+        "action": "add filling sand",
+        "item": "filling sand",
+        "quantity": 10,
+        "quantity_type": "additional",
+        "unit": "trips",
+        "location": null,
+        "who_asked": null
+      }
+    },
+    {
+      "file": "phrase11",
+      "expected_item": "sharp sand",
+      "transcript": "Make we add 3 tonnes of sharp sand.",
+      "extraction": {
+        "action": "add sharp sand",
+        "item": "sharp sand",
+        "quantity": 3,
+        "quantity_type": "additional",
+        "unit": "tonnes",
+        "location": null,
+        "who_asked": null
+      }
+    },
+    {
+      "file": "phrase12",
+      "expected_item": "plaster sand",
+      "transcript": "We need 4 tonnes of plaster sand.",
+      "extraction": {
+        "action": "add plaster sand",
+        "item": "plaster sand",
+        "quantity": 4,
+        "quantity_type": "additional",
+        "unit": "tonnes",
+        "location": null,
+        "who_asked": null
+      }
+    },
+    {
+      "file": "phrase13",
+      "expected_item": "6 inch blocks",
+      "transcript": "We need 200 more pieces of 6 inch blocks.",
+      "extraction": {
+        "action": "add blocks",
+        "item": "6 inch blocks",
+        "quantity": 200,
+        "quantity_type": "additional",
+        "unit": "pieces",
+        "location": null,
+        "who_asked": null
+      }
+    },
+    {
+      "file": "phrase14",
+      "expected_item": "9 inch blocks",
+      "transcript": "Add 300 pieces of 9 inch blocks.",
+      "extraction": {
+        "action": "add blocks",
+        "item": "9 inch blocks",
+        "quantity": 300,
+        "quantity_type": "additional",
+        "unit": "pieces",
+        "location": null,
+        "who_asked": null
+      }
+    },
+    {
+      "file": "phrase15",
+      "expected_item": "4 inch sandcrete blocks",
+      "transcript": "We need 150 pieces of 4 inch sandcrete blocks.",
+      "extraction": {
+        "action": "add blocks",
+        "item": "4 inch sandcrete blocks",
+        "quantity": 150,
+        "quantity_type": "additional",
+        "unit": "pieces",
+        "location": null,
+        "who_asked": null
+      }
+    },
+    {
+      "file": "phrase16",
+      "expected_item": "6 inch solid blocks",
+      "transcript": "Add 100 pieces of 6 inch solid blocks.",
+      "extraction": {
+        "action": "add blocks",
+        "item": "6 inch solid blocks",
+        "quantity": 100,
+        "quantity_type": "additional",
+        "unit": "pieces",
+        "location": null,
+        "who_asked": null
+      }
+    },
+    {
+      "file": "phrase17",
+      "expected_item": "9 inch solid blocks",
+      "transcript": "Need 80 pieces of 9 inch solid blocks.",
+      "extraction": {
+        "action": "add blocks",
+        "item": "9 inch solid blocks",
+        "quantity": 80,
+        "quantity_type": "additional",
+        "unit": "pieces",
+        "location": null,
+        "who_asked": null
+      }
+    },
+    {
+      "file": "phrase18",
+      "expected_item": "6 inch hollow blocks",
+      "transcript": "Add 120 pieces of 6 inch hollow blocks.",
+      "extraction": {
+        "action": "add blocks",
+        "item": "6 inch hollow blocks",
+        "quantity": 120,
+        "quantity_type": "additional",
+        "unit": "pieces",
+        "location": null,
+        "who_asked": null
+      }
+    },
+    {
+      "file": "phrase19",
+      "expected_item": "9 inch hollow blocks",
+      "transcript": "Make we add 60 pieces of 9 inch hollow blocks.",
+      "extraction": {
+        "action": "add blocks",
+        "item": "9 inch hollow blocks",
+        "quantity": 60,
+        "quantity_type": "additional",
+        "unit": "pieces",
+        "location": null,
+        "who_asked": null
+      }
+    },
+    {
+      "file": "phrase20",
+      "expected_item": "floor tiles 600x600 porcelain",
+      "transcript": "We need 15 more boxes of floor tiles 600x600 porcelain.",
+      "extraction": {
+        "action": "add floor tiles",
+        "item": "floor tiles 600x600 porcelain",
+        "quantity": 15,
+        "quantity_type": "additional",
+        "unit": "boxes",
+        "location": null,
+        "who_asked": null
+      }
+    },
+    {
+      "file": "phrase21",
+      "expected_item": "floor tiles 600x600 ceramic",
+      "transcript": "Add 20 boxes of floor tiles 600x600 ceramic.",
+      "extraction": {
+        "action": "add floor tiles",
+        "item": "floor tiles 600x600 ceramic",
+        "quantity": 20,
+        "quantity_type": "additional",
+        "unit": "boxes",
+        "location": null,
+        "who_asked": null
+      }
+    },
+    {
+      "file": "phrase22",
+      "expected_item": "floor tiles 300x300",
+      "transcript": "Need 25 boxes of floor tiles 300x300.",
+      "extraction": {
+        "action": "add floor tiles",
+        "item": "floor tiles 300x300",
+        "quantity": 25,
+        "quantity_type": "additional",
+        "unit": "boxes",
+        "location": null,
+        "who_asked": null
+      }
+    },
+    {
+      "file": "phrase23",
+      "expected_item": "wall tiles 300x600 ceramic",
+      "transcript": "Add 30 boxes of wall tiles 300x600 ceramic.",
+      "extraction": {
+        "action": "add wall tiles",
+        "item": "wall tiles 300x600 ceramic",
+        "quantity": 30,
+        "quantity_type": "additional",
+        "unit": "boxes",
+        "location": null,
+        "who_asked": null
+      }
+    },
+    {
+      "file": "phrase24",
+      "expected_item": "wall tiles 250x400",
+      "transcript": "We need 10 boxes of wall tiles 250x400.",
+      "extraction": {
+        "action": "add wall tiles",
+        "item": "wall tiles 250x400",
+        "quantity": 10,
+        "quantity_type": "additional",
+        "unit": "boxes",
+        "location": null,
+        "who_asked": null
+      }
+    },
+    {
+      "file": "phrase25",
+      "expected_item": "floor tiles 800x800 porcelain",
+      "transcript": "Oga say make we add 12 boxes of floor tiles 800x800 porcelain.",
+      "extraction": {
+        "action": "oga say make we add floor tiles",
+        "item": "floor tiles 800x800 porcelain",
+        "quantity": 12,
+        "quantity_type": "additional",
+        "unit": "boxes",
+        "location": null,
+        "who_asked": null
+      }
+    },
+    {
+      "file": "phrase26",
+      "expected_item": "tile adhesive 20kg",
+      "transcript": "Add 10 bags of tile adhesive 20kg.",
+      "extraction": {
+        "action": "add tile adhesive",
+        "item": "tile adhesive 20kg",
+        "quantity": 10,
+        "quantity_type": "additional",
+        "unit": "bags",
+        "location": null,
+        "who_asked": null
+      }
+    },
+    {
+      "file": "phrase27",
+      "expected_item": "tile grout 5kg",
+      "transcript": "We need 5 bags of tile grout 5kg.",
+      "extraction": {
+        "action": "add tile grout",
+        "item": "tile grout 5kg",
+        "quantity": 5,
+        "quantity_type": "additional",
+        "unit": "bags",
+        "location": null,
+        "who_asked": null
+      }
+    },
+    {
+      "file": "phrase28",
+      "expected_item": "emulsion paint white",
+      "transcript": "We need 4 more buckets of white emulsion paint.",
+      "extraction": {
+        "action": "add emulsion paint",
+        "item": "emulsion paint white",
+        "quantity": 4,
+        "quantity_type": "additional",
+        "unit": "buckets",
+        "location": null,
+        "who_asked": null
+      }
+    },
+    {
+      "file": "phrase29",
+      "expected_item": "emulsion paint cream",
+      "transcript": "Add 3 buckets of cream emulsion paint.",
+      "extraction": {
+        "action": "add emulsion paint",
+        "item": "emulsion paint cream",
+        "quantity": 3,
+        "quantity_type": "additional",
+        "unit": "buckets",
+        "location": null,
+        "who_asked": null
+      }
+    },
+    {
+      "file": "phrase30",
+      "expected_item": "gloss paint white",
+      "transcript": "We need 2 buckets of white gloss paint.",
+      "extraction": {
+        "action": "add gloss paint",
+        "item": "gloss paint white",
+        "quantity": 2,
+        "quantity_type": "additional",
+        "unit": "buckets",
+        "location": null,
+        "who_asked": null
+      }
+    },
+    {
+      "file": "phrase31",
+      "expected_item": "gloss paint black",
+      "transcript": "Add 2 buckets of black gloss paint.",
+      "extraction": {
+        "action": "add gloss paint",
+        "item": "gloss paint black",
+        "quantity": 2,
+        "quantity_type": "additional",
+        "unit": "buckets",
+        "location": null,
+        "who_asked": null
+      }
+    },
+    {
+      "file": "phrase32",
+      "expected_item": "wall primer",
+      "transcript": "Need 3 buckets of wall primer.",
+      "extraction": {
+        "action": "add wall primer",
+        "item": "wall primer",
+        "quantity": 3,
+        "quantity_type": "additional",
+        "unit": "buckets",
+        "location": null,
+        "who_asked": null
+      }
+    },
+    {
+      "file": "phrase33",
+      "expected_item": "satin paint white",
+      "transcript": "Add 2 buckets of white satin paint.",
+      "extraction": {
+        "action": "add satin paint",
+        "item": "satin paint white",
+        "quantity": 2,
+        "quantity_type": "additional",
+        "unit": "buckets",
+        "location": null,
+        "who_asked": null
+      }
+    },
+    {
+      "file": "phrase34",
+      "expected_item": "longspan roofing sheets 0.55mm",
+      "transcript": "We need 40 more square metres of longspan roofing sheets 0.55mm.",
+      "extraction": {
+        "action": "add roofing sheets",
+        "item": "longspan roofing sheets 0.55mm",
+        "quantity": 40,
+        "quantity_type": "additional",
+        "unit": "square metres",
+        "location": null,
+        "who_asked": null
+      }
+    },
+    {
+      "file": "phrase35",
+      "expected_item": "longspan roofing sheets 0.45mm",
+      "transcript": "Add 30 square metres of longspan roofing sheets 0.45mm.",
+      "extraction": {
+        "action": "add roofing sheets",
+        "item": "longspan roofing sheets 0.45mm",
+        "quantity": 30,
+        "quantity_type": "additional",
+        "unit": "square metres",
+        "location": null,
+        "who_asked": null
+      }
+    },
+    {
+      "file": "phrase36",
+      "expected_item": "stone coated roofing sheets",
+      "transcript": "Need 10 square metres of stone coated roofing sheets.",
+      "extraction": {
+        "action": "add roofing sheets",
+        "item": "stone coated roofing sheets",
+        "quantity": 10,
+        "quantity_type": "additional",
+        "unit": "square metres",
+        "location": null,
+        "who_asked": null
+      }
+    },
+    {
+      "file": "phrase37",
+      "expected_item": "aluminium roofing sheets 0.55mm",
+      "transcript": "Add 20 square metres of aluminium roofing sheets 0.55mm.",
+      "extraction": {
+        "action": "add roofing sheets",
+        "item": "aluminium roofing sheets 0.55mm",
+        "quantity": 20,
+        "quantity_type": "additional",
+        "unit": "square metres",
+        "location": null,
+        "who_asked": null
+      }
+    },
+    {
+      "file": "phrase38",
+      "expected_item": "roofing nails",
+      "transcript": "We need 5 more kg of roofing nails.",
+      "extraction": {
+        "action": "add roofing nails",
+        "item": "roofing nails",
+        "quantity": 5,
+        "quantity_type": "additional",
+        "unit": "kg",
+        "location": null,
+        "who_asked": null
+      }
+    },
+    {
+      "file": "phrase39",
+      "expected_item": "2.5mm cable",
+      "transcript": "We need 2 more rolls of 2.5mm cable.",
+      "extraction": {
+        "action": "add cable",
+        "item": "2.5mm cable",
+        "quantity": 2,
+        "quantity_type": "additional",
+        "unit": "rolls",
+        "location": null,
+        "who_asked": null
+      }
+    },
+    {
+      "file": "phrase40",
+      "expected_item": "4mm cable",
+      "transcript": "Add 1 roll of 4mm cable.",
+      "extraction": {
+        "action": "add cable",
+        "item": "4mm cable",
+        "quantity": 1,
+        "quantity_type": "additional",
+        "unit": "roll",
+        "location": null,
+        "who_asked": null
+      }
+    },
+    {
+      "file": "phrase41",
+      "expected_item": "6mm cable",
+      "transcript": "Need 2 rolls of 6mm cable.",
+      "extraction": {
+        "action": "add cable",
+        "item": "6mm cable",
+        "quantity": 2,
+        "quantity_type": "additional",
+        "unit": "rolls",
+        "location": null,
+        "who_asked": null
+      }
+    },
+    {
+      "file": "phrase42",
+      "expected_item": "PVC pipe 20mm",
+      "transcript": "We need 6 more lengths of 20mm PVC pipe.",
+      "extraction": {
+        "action": "add PVC pipe",
+        "item": "PVC pipe 20mm",
+        "quantity": 6,
+        "quantity_type": "additional",
+        "unit": "lengths",
+        "location": null,
+        "who_asked": null
+      }
+    },
+    {
+      "file": "phrase43",
+      "expected_item": "PVC pipe 25mm",
+      "transcript": "Add 4 lengths of 25mm PVC pipe.",
+      "extraction": {
+        "action": "add PVC pipe",
+        "item": "PVC pipe 25mm",
+        "quantity": 4,
+        "quantity_type": "additional",
+        "unit": "lengths",
+        "location": null,
+        "who_asked": null
+      }
+    },
+    {
+      "file": "phrase44",
+      "expected_item": "PVC pipe 32mm",
+      "transcript": "Need 3 lengths of 32mm PVC pipe.",
+      "extraction": {
+        "action": "add PVC pipe",
+        "item": "PVC pipe 32mm",
+        "quantity": 3,
+        "quantity_type": "additional",
+        "unit": "lengths",
+        "location": null,
+        "who_asked": null
+      }
+    },
+    {
+      "file": "phrase45",
+      "expected_item": "PVC pipe 110mm",
+      "transcript": "Add 2 lengths of 110mm PVC pipe.",
+      "extraction": {
+        "action": "add PVC pipe",
+        "item": "PVC pipe 110mm",
+        "quantity": 2,
+        "quantity_type": "additional",
+        "unit": "lengths",
+        "location": null,
+        "who_asked": null
+      }
+    },
+    {
+      "file": "phrase46",
+      "expected_item": "PPR pipe 20mm",
+      "transcript": "Abeg add 8 lengths of 20mm PPR pipe.",
+      "extraction": {
+        "action": "add PPR pipe",
+        "item": "PPR pipe 20mm",
+        "quantity": 8,
+        "quantity_type": "additional",
+        "unit": "lengths",
+        "location": null,
+        "who_asked": null
+      }
+    },
+    {
+      "file": "phrase47",
+      "expected_item": "PPR pipe 25mm",
+      "transcript": "We need 5 lengths of 25mm PPR pipe.",
+      "extraction": {
+        "action": "add PPR pipe",
+        "item": "PPR pipe 25mm",
+        "quantity": 5,
+        "quantity_type": "additional",
+        "unit": "lengths",
+        "location": null,
+        "who_asked": null
+      }
+    },
+    {
+      "file": "phrase48",
+      "expected_item": "20mm pipe",
+      "transcript": "Make we add 10 lengths of 20mm pipe.",
+      "extraction": {
+        "action": "make we add pipe",
+        "item": "20mm pipe",
+        "quantity": 10,
+        "quantity_type": "additional",
+        "unit": "lengths",
+        "location": null,
+        "who_asked": null
+      }
+    },
+    {
+      "file": "phrase49",
+      "expected_item": "13A double socket outlet",
+      "transcript": "We need 2 more pieces of 13A double socket outlet.",
+      "extraction": {
+        "action": "add socket outlet",
+        "item": "13A double socket outlet",
+        "quantity": 2,
+        "quantity_type": "additional",
+        "unit": "pieces",
+        "location": null,
+        "who_asked": null
+      }
+    },
+    {
+      "file": "phrase50",
+      "expected_item": "13A single socket outlet",
+      "transcript": "Add 2 pieces of 13A single socket outlet.",
+      "extraction": {
+        "action": "add socket outlet",
+        "item": "13A single socket outlet",
+        "quantity": 2,
+        "quantity_type": "additional",
+        "unit": "pieces",
+        "location": null,
+        "who_asked": null
+      }
+    }
+  ]
+}

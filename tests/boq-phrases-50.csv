@@ -1,0 +1,51 @@
+line_no,description,unit,qty,rate_ngn
+1,Cement 50kg bag,bag,100,9800
+2,Cement 25kg bag,bag,60,5200
+3,White cement 25kg bag,bag,20,13500
+4,Rapid hardening cement 50kg bag,bag,30,11500
+5,Portland cement 50kg bag,bag,80,9900
+6,Portland cement 25kg bag,bag,40,5400
+7,Sharp sand per trip,trip,4,85000
+8,Plaster sand per trip,trip,6,90000
+9,River sand per trip,trip,5,82000
+10,Filling sand per trip,trip,10,45000
+11,Sharp sand per tonne,tonne,10,95000
+12,Plaster sand per tonne,tonne,8,100000
+13,6 inch sandcrete blocks,piece,1200,950
+14,9 inch sandcrete blocks,piece,800,1250
+15,4 inch sandcrete blocks,piece,600,650
+16,6 inch solid blocks,piece,300,1050
+17,9 inch solid blocks,piece,200,1400
+18,6 inch hollow blocks,piece,500,900
+19,9 inch hollow blocks,piece,400,1150
+20,Floor tiles 600x600 porcelain,box,40,16500
+21,Floor tiles 600x600 ceramic,box,60,9500
+22,Floor tiles 300x300 ceramic,box,80,7000
+23,Wall tiles 300x600 ceramic,box,50,12000
+24,Wall tiles 250x400 ceramic,box,70,8500
+25,Floor tiles 800x800 porcelain,box,25,24000
+26,Tile adhesive 20kg bag,bag,30,14500
+27,Tile grout 5kg bag,bag,20,7500
+28,Emulsion paint white,bucket,10,38000
+29,Emulsion paint cream,bucket,8,38000
+30,Gloss paint white,bucket,6,42000
+31,Gloss paint black,bucket,4,42000
+32,Wall primer,bucket,6,28000
+33,Satin paint white,bucket,5,45000
+34,Longspan roofing sheets 0.55mm,m2,120,7200
+35,Longspan roofing sheets 0.45mm,m2,150,6500
+36,Stone coated roofing sheets,m2,30,9800
+37,Aluminium roofing sheets 0.55mm,m2,80,7800
+38,2.5mm cable,roll,6,38000
+39,4mm cable,roll,4,55000
+40,6mm cable,roll,3,82000
+41,PVC pipe 20mm,length,20,4500
+42,PVC pipe 25mm,length,15,5500
+43,PVC pipe 32mm,length,12,7500
+44,PVC pipe 110mm,length,12,14500
+45,PPR pipe 20mm,length,20,6500
+46,PPR pipe 25mm,length,15,8000
+47,13A double socket outlet point,no,8,18500
+48,13A single socket outlet point,no,8,12000
+49,13A switched double socket outlet point,no,4,21000
+50,Roofing nails,kg,20,2500

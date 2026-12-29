@@ -1,0 +1,51 @@
+file,expected_item,target_lines,primary_line
+phrase01,cement 50kg,1;4;5,1
+phrase02,white cement 25kg,3,3
+phrase03,rapid hardening cement 50kg,4,4
+phrase04,portland cement 50kg,5,5
+phrase05,portland cement 25kg,6,6
+phrase06,cement 25kg,2;6,2
+phrase07,sharp sand,7;11,7
+phrase08,plaster sand,8;12,8
+phrase09,river sand,9,9
+phrase10,filling sand,10,10
+phrase11,sharp sand,7;11,11
+phrase12,plaster sand,8;12,12
+phrase13,6 inch blocks,13;16;18,13
+phrase14,9 inch blocks,14;17;19,14
+phrase15,4 inch sandcrete blocks,15,15
+phrase16,6 inch solid blocks,16,16
+phrase17,9 inch solid blocks,17,17
+phrase18,6 inch hollow blocks,18,18
+phrase19,9 inch hollow blocks,19,19
+phrase20,floor tiles 600x600 porcelain,20,20
+phrase21,floor tiles 600x600 ceramic,21,21
+phrase22,floor tiles 300x300,22,22
+phrase23,wall tiles 300x600 ceramic,23,23
+phrase24,wall tiles 250x400,24,24
+phrase25,floor tiles 800x800 porcelain,25,25
+phrase26,tile adhesive 20kg,26,26
+phrase27,tile grout 5kg,27,27
+phrase28,emulsion paint white,28,28
+phrase29,emulsion paint cream,29,29
+phrase30,gloss paint white,30,30
+phrase31,gloss paint black,31,31
+phrase32,wall primer,32,32
+phrase33,satin paint white,33,33
+phrase34,longspan roofing sheets 0.55mm,34,34
+phrase35,longspan roofing sheets 0.45mm,35,35
+phrase36,stone coated roofing sheets,36,36
+phrase37,aluminium roofing sheets 0.55mm,37,37
+phrase38,roofing nails,50,50
+phrase39,2.5mm cable,38,38
+phrase40,4mm cable,39,39
+phrase41,6mm cable,40,40
+phrase42,PVC pipe 20mm,41,41
+phrase43,PVC pipe 25mm,42,42
+phrase44,PVC pipe 32mm,43,43
+phrase45,PVC pipe 110mm,44,44
+phrase46,PPR pipe 20mm,45,45
+phrase47,PPR pipe 25mm,46,46
+phrase48,20mm pipe,41;45,41
+phrase49,13A double socket outlet,47;49,47
+phrase50,13A single socket outlet,48,48

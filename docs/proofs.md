@@ -28,6 +28,18 @@ was restarted at 03:07:10 UTC, the live confusing-BOQ benchmark ran at
 suites and 1000-case harness rerun ran 03:17:06–03:27:45 UTC
 (venv suite 03:17:06–03:24:48, plain `py -3` 03:24:48–03:25:01, volume
 harness 03:25:01–03:27:45).
+The **Phase 5** targeted proof (no app code change: a new offline 100-case
+adversarial harness `adversarial_test.py`, a new 50-phrase confusing-BOQ
+benchmark against a made-up 50-line BOQ, full suite + 1000-case rerun, secret
+scan) ran on 2026-12-29: the live Pinecone benchmark #3 ran on the Sprite at
+03:51:16 UTC (first attempt, exit 0; only the Pinecone connector was called),
+the local adversarial harness first ran at 03:54:50 UTC (93/100 — seven
+harness expectation mistakes, no app change, §3.12) and passed **100/100 at
+03:58:04 UTC**, the Sprite offline suite ran 04:00:27–04:00:59 UTC (332 tests,
+OK, log mtime 04:00:59 UTC), the local suites ran 03:58:27–04:07:02 UTC (plain
+`py -3` 217 OK + 115 skipped, venv 332 OK, log mtime 04:07:02 UTC), and the
+1000-case harness finished at 04:02:56 UTC (1000/1000 PASS). No app code
+changed, so the Sprite service was not redeployed or restarted.
 
 Raw artifacts live in the git-ignored `runs/` directory; their SHA-256 hashes
 are listed at the end so copies can be checked.
@@ -91,6 +103,14 @@ are listed at the end so copies can be checked.
 | Volume + adversarial harness rerun on the Phase 4 build | 2026-12-29 03:27:45 UTC | Offline/stubbed | **1000/1000 PASS**, 0 failed — R 300, M 110, K 120, S 130, A 160, I 120, P 60 | **0** |
 | Secret/private-file scan (Phase 4 build) | 2026-12-29 | Offline | clean (see §3.10) | — |
 | GitHub Actions run for push `cdfe30b` (`.github/workflows/tests.yml`) | 2026-12-29 03:23:29–03:24:22 UTC | GitHub-hosted runner (offline tests) | run `52440548887` **completed / success** — both jobs success: Python 3.14 pure-stdlib unit tests, and Python 3.12 offline suite + 1000-case harness | 0 (run conclusion: success) |
+| Confusing-BOQ benchmark #3 — Pinecone vs keyword, project-scoped `bench-phrases-50-20261229`, 50-line made-up BOQ (cement, sand, blocks, tiles, paint, roofing, cable, pipe, sockets), 50 hand-written made-up phrases (§2.18) | 2026-12-29 03:51:16 UTC | Live (Pinecone only; no voice calls) | keyword **49/50 hit@1, 50/50 hit@3**; Pinecone **50/50 hit@1, 50/50 hit@3**; top-1 agree 48/50, top-3 set agree 30/50; primary line at top-1: keyword 49/50, Pinecone 49/50 — **mixed, not evidence that Pinecone is better** | **0** |
+| Offline adversarial proof — 100 targeted cases (`adversarial_test.py`), Phase 5 | 2026-12-29 03:58:04 UTC | Offline/stubbed | **100/100 PASS**, 0 failed — D 15, P 11, S 11, U 12, L 14, C 12, G 11, A 7, T 7 (§3.12). First run 03:54:50 UTC: 93/100, exit 1 — seven harness expectation mistakes, no app bug, fixed in the harness only | **0** |
+| Automated test suite, Sprite `~/oga-said/.venv` (Phase 5 proof, same app code as Phase 4) | 2026-12-29 04:00:27–04:00:59 UTC | Offline | **332/332 OK** (31.920 s) | **0** |
+| Automated test suite, local Windows `.venv` (Phase 5 proof, same app code) | 2026-12-29 03:58:29–04:07:02 UTC | Offline | **332/332 OK** (513.479 s, 0 skipped) | **0** |
+| Automated test suite, plain `py -3` (Phase 5 proof, same app code) | 2026-12-29 03:58:27–03:58:45 UTC | Offline | **217 OK + 115 web tests skipped** (17.582 s) | **0** |
+| Volume + adversarial harness rerun (Phase 5 proof, same app code) | 2026-12-29 04:02:56 UTC | Offline/stubbed | **1000/1000 PASS**, 0 failed — R 300, M 110, K 120, S 130, A 160, I 120, P 60 | **0** |
+| Secret/private-file scan (Phase 5 proof) | 2026-12-29 | Offline | clean (see §3.14) | — |
+| Phase 5 deploy status (no app code changed) | 2026-12-29 04:07 UTC check | Live (read-only state check) | **no deploy, no restart**; `ActiveState=active`, `SubState=running`, `MainPID=3892`, `NRestarts=0`, `ActiveEnterTimestamp=Tue 2026-12-29 03:07:10 UTC`; app files SHA-256 identical local = Sprite (§3.13) | — |
 | Cold boot (Sprite reboot) | — | — | **not tested** | — |
 
 ---
@@ -711,6 +731,152 @@ How to read these numbers honestly:
 
 ---
 
+### 2.18 Confusing-BOQ benchmark #3 — 50 phrases, 50-line BOQ, project-scoped — 2026-12-29 03:51:16 UTC, Live (Pinecone only)
+
+Goal: repeat benchmark #2 at a larger scale with 50 **made-up** phrases and a
+50-line **made-up** BOQ built from near-duplicate siblings (six cement lines,
+six sand lines across trip/tonne, seven block lines, six tile lines, six
+paint/primer lines, four roofing-sheet lines, three cable lines, eight pipe
+lines, three socket lines). Only the live Pinecone connector was called;
+Deepgram and Gemini were **not** called — the transcripts are hand-written
+text phrases (not voice recordings) and the extractions are hand-written in
+the fixed 7-key shape the app stores (label in the JSON itself: `"made_up":
+true`). No empty control case: all 50 phrases name a material.
+
+- `tests/boq-phrases-50.csv` — 50 lines, every description unique:
+  cement 50kg/25kg/white 25kg/rapid hardening 50kg/portland 50kg/portland 25kg
+  (1–6); sharp/plaster/river/filling sand per trip (7–10) and sharp/plaster
+  sand per tonne (11–12); 6/9/4 inch sandcrete, 6/9 inch solid, 6/9 inch hollow
+  blocks (13–19); floor tiles 600x600 porcelain/ceramic, 300x300, wall tiles
+  300x600/250x400, floor tiles 800x800 (20–25); tile adhesive 20kg, tile grout
+  5kg (26–27); emulsion paint white/cream, gloss paint white/black, wall
+  primer, satin paint white (28–33); longspan 0.55mm/0.45mm, stone coated,
+  aluminium 0.55mm roofing sheets (34–37); 2.5mm/4mm/6mm cable (38–40); PVC
+  pipe 20/25/32/110mm, PPR pipe 20/25mm (41–46); 13A double/single/switched
+  double socket outlet point (47–49); roofing nails (50).
+- `tests/boq-phrases-50-cases.json` — 50 phrases `phrase01`..`phrase50`
+  (Pidgin and plain English, e.g. "Abeg add 20 bags of white cement 25kg.",
+  "Oga say make we add 8 bags of portland cement 25kg.", "We need 6 more
+  lengths of 20mm PVC pipe.") with the extraction the app would use.
+- `tests/boq-phrases-50-targets.csv` — hand-labelled `target_lines` (every
+  line a builder would accept for that phrase, e.g. phrase01 "cement 50kg" →
+  `1;4;5`, phrase13 "6 inch blocks" → `13;16;18`, phrase48 "20mm pipe" →
+  `41;45`) and a **primary** line (the intended default, e.g. 1, 13, 41).
+- Command on the Sprite (service env sourced for `PINECONE_GW` only):
+  `.venv/bin/python pinecone_compare.py --boq tests/boq-phrases-50.csv
+  --cases-json tests/boq-phrases-50-cases.json --targets-csv
+  tests/boq-phrases-50-targets.csv --project-id bench-phrases-50-20261229
+  --out-dir runs`. Scope line: `scope: project bench-phrases-50-20261229`.
+  Documents are `_id = "bench-phrases-50-20261229:<line_no>"` with
+  `project_id` metadata; upsert `upserted documents: 50`; readiness check and
+  every search carry the `project_id` filter, so rows from the other
+  benchmark projects on the shared index (`bench-confusing-20261229`, legacy
+  demo documents) cannot appear: `searchable: 50/50 after 0.1s`. Exit **0**
+  on the first attempt; log `runs/phrases50_phase5.log` (contains no gateway
+  URL).
+
+Exact per-case results (from `runs/pinecone_compare_20261229T035116Z.json`,
+rendered by the same tool as the script table; keyword scores are shared-token
+counts, Pinecone scores are BM25):
+
+| file | phrase (made-up) | target lines (primary) | keyword top-3 | Pinecone top-3 | keyword | Pinecone | primary at top-1 (kw / pc) |
+| - | - | - | - | - | - | - | - |
+| phrase01 | We need 10 more bags of cement 50kg. | 1,4,5 (1) | 1:3 4:3 5:3 | 1:9.293 5:8.263 4:7.439 | HIT@1 | HIT@1 | yes / yes |
+| phrase02 | Abeg add 20 bags of white cement 25kg. | 3 (3) | 3:4 2:3 6:3 | 3:13.093 2:11.458 6:10.189 | HIT@1 | HIT@1 | yes / yes |
+| phrase03 | Make we add 15 bags of rapid hardening cement 50kg. | 4 (4) | 4:5 1:3 5:3 | 4:14.873 1:9.293 5:8.263 | HIT@1 | HIT@1 | yes / yes |
+| phrase04 | Add 12 bags of portland cement 50kg. | 5 (5) | 5:4 1:3 4:3 | 5:11.911 1:9.293 6:7.649 | HIT@1 | HIT@1 | yes / yes |
+| phrase05 | Oga say make we add 8 bags of portland cement 25kg. | 6 (6) | 6:4 2:3 3:3 | 6:13.836 2:11.458 3:10.189 | HIT@1 | HIT@1 | yes / yes |
+| phrase06 | We need 25 bags of cement 25kg. | 2,6 (2) | 2:3 3:3 6:3 | 2:11.458 3:10.189 6:10.189 | HIT@1 | HIT@1 | yes / yes |
+| phrase07 | We go use 4 more trips of sharp sand. | 7,11 (7) | 7:3 8:2 9:2 | 7:10.261 9:7.513 8:7.513 | HIT@1 | HIT@1 | yes / yes |
+| phrase08 | Add 6 trips of plaster sand. | 8,12 (8) | 8:3 7:2 9:2 | 8:10.844 12:7.750 7:7.513 | HIT@1 | HIT@1 | yes / yes |
+| phrase09 | Need 5 trips of river sand. | 9 (9) | 9:3 7:2 8:2 | 9:11.642 8:7.513 7:7.513 | HIT@1 | HIT@1 | yes / yes |
+| phrase10 | Add 10 trips of filling sand. | 10 (10) | 10:3 7:2 8:2 | 10:11.642 8:7.513 7:7.513 | HIT@1 | HIT@1 | yes / yes |
+| phrase11 | Make we add 3 tonnes of sharp sand. | 7,11 (11) | 11:3 7:2 12:2 | 11:10.815 12:8.067 7:7.167 | HIT@1 | HIT@1 | yes / yes |
+| phrase12 | We need 4 tonnes of plaster sand. | 8,12 (12) | 12:3 8:2 11:2 | 12:11.398 11:8.067 8:7.750 | HIT@1 | HIT@1 | yes / yes |
+| phrase13 | We need 200 more pieces of 6 inch blocks. | 13,16,18 (13) | 13:3 16:3 18:3 | 13:8.668 16:8.668 18:8.668 | HIT@1 | HIT@1 | yes / yes |
+| phrase14 | Add 300 pieces of 9 inch blocks. | 14,17,19 (14) | 14:3 17:3 19:3 | 14:8.668 17:8.668 19:8.668 | HIT@1 | HIT@1 | yes / yes |
+| phrase15 | We need 150 pieces of 4 inch sandcrete blocks. | 15 (15) | 15:4 13:3 14:3 | 15:11.525 14:7.396 13:7.396 | HIT@1 | HIT@1 | yes / yes |
+| phrase16 | Add 100 pieces of 6 inch solid blocks. | 16 (16) | 16:4 13:3 17:3 | 16:12.316 17:8.985 18:8.668 | HIT@1 | HIT@1 | yes / yes |
+| phrase17 | Need 80 pieces of 9 inch solid blocks. | 17 (17) | 17:4 14:3 16:3 | 17:12.316 16:8.985 19:8.668 | HIT@1 | HIT@1 | yes / yes |
+| phrase18 | Add 120 pieces of 6 inch hollow blocks. | 18 (18) | 18:4 13:3 16:3 | 18:12.316 19:8.985 13:8.668 | HIT@1 | HIT@1 | yes / yes |
+| phrase19 | Make we add 60 pieces of 9 inch hollow blocks. | 19 (19) | 19:4 14:3 17:3 | 19:12.316 18:8.985 14:8.668 | HIT@1 | HIT@1 | yes / yes |
+| phrase20 | We need 15 more boxes of floor tiles 600x600 porcelain. | 20 (20) | 20:4 21:3 25:3 | 20:12.286 25:10.076 21:5.624 | HIT@1 | HIT@1 | yes / yes |
+| phrase21 | Add 20 boxes of floor tiles 600x600 ceramic. | 21 (21) | 21:4 20:3 22:3 | 21:11.119 22:8.909 24:6.918 | HIT@1 | HIT@1 | yes / yes |
+| phrase22 | Need 25 boxes of floor tiles 300x300. | 22 (22) | 22:3 20:2 21:2 | 22:8.640 25:3.415 21:3.415 | HIT@1 | HIT@1 | yes / yes |
+| phrase23 | Add 30 boxes of wall tiles 300x600 ceramic. | 23 (23) | 23:4 24:3 21:2 | 23:12.955 24:9.308 21:6.918 | HIT@1 | HIT@1 | yes / yes |
+| phrase24 | We need 10 boxes of wall tiles 250x400. | 24 (24) | 24:3 23:2 20:1 | 24:12.071 23:3.813 32:3.070 | HIT@1 | HIT@1 | yes / yes |
+| phrase25 | Oga say make we add 12 boxes of floor tiles 800x800 porcelain. | 25 (25) | 25:4 20:3 21:2 | 25:14.205 20:10.076 21:3.415 | HIT@1 | HIT@1 | yes / yes |
+| phrase26 | Add 10 bags of tile adhesive 20kg. | 26 (26) | 26:4 27:2 1:1 | 26:14.498 27:3.554 2:2.397 | HIT@1 | HIT@1 | yes / yes |
+| phrase27 | We need 5 bags of tile grout 5kg. | 27 (27) | 27:4 26:2 1:1 | 27:14.498 26:3.554 2:2.397 | HIT@1 | HIT@1 | yes / yes |
+| phrase28 | We need 4 more buckets of white emulsion paint. | 28 (28) | 28:3 29:2 30:2 | 28:11.519 33:8.430 30:8.430 | HIT@1 | HIT@1 | yes / yes |
+| phrase29 | Add 3 buckets of cream emulsion paint. | 29 (29) | 29:3 28:2 30:1 | 29:12.896 28:8.253 30:5.163 | HIT@1 | HIT@1 | yes / yes |
+| phrase30 | We need 2 buckets of white gloss paint. | 30 (30) | 30:3 28:2 31:2 | 30:12.175 31:8.909 33:8.430 | HIT@1 | HIT@1 | yes / yes |
+| phrase31 | Add 2 buckets of black gloss paint. | 31 (31) | 31:3 30:2 28:1 | 31:13.552 30:8.909 29:5.163 | HIT@1 | HIT@1 | yes / yes |
+| phrase32 | Need 3 buckets of wall primer. | 32 (32) | 32:2 23:1 24:1 | 32:13.679 23:2.390 24:2.390 | HIT@1 | HIT@1 | yes / yes |
+| phrase33 | Add 2 buckets of white satin paint. | 33 (33) | 33:3 28:2 30:2 | 33:13.073 28:8.430 30:8.430 | HIT@1 | HIT@1 | yes / yes |
+| phrase34 | We need 40 more square metres of longspan roofing sheets 0.55mm. | 34 (34) | 34:5 35:4 37:4 | 34:18.259 37:15.785 35:6.691 | HIT@1 | HIT@1 | yes / yes |
+| phrase35 | Add 30 square metres of longspan roofing sheets 0.45mm. | 35 (35) | 35:5 34:4 37:3 | 35:19.696 34:6.691 36:4.685 | HIT@1 | HIT@1 | yes / yes |
+| phrase36 | Need 10 square metres of stone coated roofing sheets. | 36 (36) | 36:4 34:2 35:2 | 36:14.371 37:6.369 34:6.369 | HIT@1 | HIT@1 | yes / yes |
+| phrase37 | Add 20 square metres of aluminium roofing sheets 0.55mm. | 37 (37) | 37:5 34:4 35:3 | 37:19.503 34:15.785 36:4.685 | HIT@1 | HIT@1 | yes / yes |
+| phrase38 | We need 5 more kg of roofing nails. | 50 (50) | 50:2 34:1 35:1 | 50:13.558 36:2.295 34:2.067 | HIT@1 | HIT@1 | yes / yes |
+| phrase39 | We need 2 more rolls of 2.5mm cable. | 38 (38) | 38:3 39:1 40:1 | 38:21.422 39:8.558 40:8.558 | HIT@1 | HIT@1 | yes / yes |
+| phrase40 | Add 1 roll of 4mm cable. | 39 (39) | 39:2 38:1 40:1 | 39:13.862 40:8.558 38:7.491 | HIT@1 | HIT@1 | yes / yes |
+| phrase41 | Need 2 rolls of 6mm cable. | 40 (40) | 38:2 40:2 39:1 | 40:13.862 38:12.135 39:8.558 | HIT@3 | HIT@1 | no / yes |
+| phrase42 | We need 6 more lengths of 20mm PVC pipe. | 41 (41) | 41:3 42:2 43:2 | 41:11.404 45:8.716 42:7.658 | HIT@1 | HIT@1 | yes / yes |
+| phrase43 | Add 4 lengths of 25mm PVC pipe. | 42 (42) | 42:3 41:2 43:2 | 42:11.760 46:9.072 41:7.658 | HIT@1 | HIT@1 | yes / yes |
+| phrase44 | Need 3 lengths of 32mm PVC pipe. | 43 (43) | 43:3 41:2 42:2 | 43:12.301 42:7.658 41:7.658 | HIT@1 | HIT@1 | yes / yes |
+| phrase45 | Add 2 lengths of 110mm PVC pipe. | 44 (44) | 44:3 41:2 42:2 | 44:10.925 42:7.658 41:7.658 | HIT@1 | HIT@1 | yes / yes |
+| phrase46 | Abeg add 8 lengths of 20mm PPR pipe. | 45 (45) | 45:3 41:2 46:2 | 45:12.818 46:9.072 41:8.716 | HIT@1 | HIT@1 | yes / yes |
+| phrase47 | We need 5 lengths of 25mm PPR pipe. | 46 (46) | 46:3 42:2 45:2 | 46:13.175 45:9.072 42:9.072 | HIT@1 | HIT@1 | yes / yes |
+| phrase48 | Make we add 10 lengths of 20mm pipe. | 41,45 (41) | 41:2 45:2 42:1 | 45:8.716 41:8.716 42:4.970 | HIT@1 | HIT@1 | yes / no |
+| phrase49 | We need 2 more pieces of 13A double socket outlet. | 47,49 (47) | 47:4 49:4 48:3 | 47:9.403 49:8.550 48:7.413 | HIT@1 | HIT@1 | yes / yes |
+| phrase50 | Add 2 pieces of 13A single socket outlet. | 48 (48) | 48:4 47:3 49:3 | 48:10.697 47:7.413 49:6.741 | HIT@1 | HIT@1 | yes / yes |
+
+Saved summary (verbatim from `runs/pinecone_compare_20261229T035116Z.json`):
+`cases_total: 50, cases_with_target: 50, cases_without_target: 0,
+keyword_hit_at_1: 49, keyword_hit_at_3: 50, pinecone_hit_at_1: 50,
+pinecone_hit_at_3: 50, top1_agree: 48, top3_set_agree: 30`; primary:
+`cases_with_primary: 50, keyword_primary_at_1: 49, pinecone_primary_at_1: 49`.
+Script summary lines: `keyword  hit@1: 49/50  hit@3: 50/50`, `pinecone hit@1:
+50/50  hit@3: 50/50`, `top-1 agree: 48/50  top-3 set agree: 30/50`, `primary
+line at top-1 (near-duplicate BOQ only): keyword 49/50  pinecone 49/50`.
+
+How to read these numbers honestly:
+
+- **Both engines put a target line in the top 3 for every phrase**: hit@3 is
+  50/50 for keyword and 50/50 for Pinecone, so the top-3 list the builder
+  picks from always contained an acceptable line.
+- **At hit@1 Pinecone is one case ahead: 50/50 vs 49/50.** The single keyword
+  miss is phrase41 ("Need 2 rolls of 6mm cable."): keyword scored `38 2.5mm
+  cable` and `40 6mm cable` both at 2 (the spoken "2" matches the "2" in
+  "2.5mm", "6" matches "6mm", "cable" matches both) and broke the tie by the
+  lower line number, so line 38 came first and the target line 40 second —
+  HIT@3. Pinecone scored line 40 (13.862) above line 38 (12.135) — HIT@1.
+- **On the hand-picked primary line each engine is 49/50, on different
+  cases.** Keyword lost phrase41 (above). Pinecone lost phrase48 ("Make we add
+  10 lengths of 20mm pipe."): both `41 PVC pipe 20mm` (primary) and `45 PPR
+  pipe 20mm` are targets and BM25 scored them identically (8.716); Pinecone
+  listed 45 first, while keyword's 2:2 tie-break put 41 first. Every other
+  primary line was first for both engines.
+- **top-3 set agree is only 30/50** because keyword often fills its third slot
+  with a score-1 tie (e.g. phrase24: keyword third is line 20, Pinecone third
+  is line 32; phrase26: keyword third is line 1, Pinecone third is line 2) and
+  the two engines order exact ties differently; top-1 agreed 48/50, the two
+  disagreements being phrase41 and phrase48.
+- **Verdict: mixed, and the difference is one case.** Benchmark #2 (10
+  real-voice transcripts, 20 lines) favoured keyword at hit@1 (9/9 vs 8/9);
+  benchmark #3 (50 made-up phrases, 50 lines) favours Pinecone by one case at
+  hit@1 (50/50 vs 49/50) and ties at hit@3 and primary-at-top-1 (both 49/50).
+  Across #2 and #3 both engines placed a target line in the top 3 on all
+  59/59 target cases. These are small made-up benchmarks on made-up BOQs;
+  they are **not evidence that Pinecone is better** (nor that keyword is).
+  In the app the search only ever suggests three lines; the card shows them
+  and the code rules price whichever line the builder picks.
+- Artifacts: `runs/pinecone_compare_20261229T035116Z.csv/.json`,
+  `runs/phrases50_phase5.log` (hashes in §6).
+
+---
+
 ## 3. Offline batches
 
 ### 3.1 Full test suite — 2026-12-28 local, Offline
@@ -1170,6 +1336,150 @@ from the local runs in §3.9.
 
 ---
 
+### 3.12 Offline adversarial proof — 100 targeted cases (`adversarial_test.py`) — 2026-12-29, Offline/stubbed
+
+Goal: prove the Phase 3 safety fixes against targeted adversarial cases, not
+volume. `adversarial_test.py` is a new, standalone, deterministic offline
+harness: it imports the `volume_test.py` harness (real FastAPI app + SQLite on
+`127.0.0.1`, fake voice/evidence/Pinecone, `FakeClock`), makes **no live API
+calls**, needs no env vars, and writes `runs/adversarial_test_<UTC>.json/.csv`
+(one row per case: id, category, description, PASS/FAIL, detail). Exactly 100
+unique cases are generated across nine categories (ids `D0001`..`T0007`):
+
+| cat | count | what the cases check |
+| - | - | - |
+| D — double billing / concurrent drafts | 15 | rules: total 150 within BOQ 200 is `IN_SCOPE`, total 250 prices only the 50 excess, total 250 after 50 approved extra is `IN_SCOPE`, total 300 vs covered 250 prices 50; fresh totals original 905,025,500 kobo / 0 extras / new contract sum; web: approve total 250 → NGN 425,000.00 and ledger; duplicate total after approval → **409 Price changed**, draft refreshed to `IN_SCOPE` 0, no link; legacy stale second link → **409 Not approved — the price changed**, link cancelled unused, only first charged; total 260 after 50 approved → 10 excess; rejected or still-pending 50-bag extra does not cover a later total; edit approved → 409; custom rate on `MORE_OF_ITEM` → 409; send approved → 409; send `IN_SCOPE` → 409 |
+| P — Pidgin removal / change | 11 | removal actions "comot 5 bags of cement", "no need the 5 bags", "we no need am again", "change am to 10 bags", "make we no buy five bags", "we go use five bags less" → `UNSURE`, no amount, not sendable, "in the action"; removal transcripts "Forget the five bags of cement", "Oga say we no add two sockets again", "return the 5 bags of cement" → `UNSURE`, "in the transcript"; Pidgin add wording ("Oga say make we add 20 bags") with unknown quantity type → `MORE_OF_ITEM` with a builder-review note; web card: transcript "Comot 5 bags of cement please" → `UNSURE`, send 409, no link |
+| S — synonyms / trade slang | 11 | "sockets" → Socket outlet at BOQ rate; "POP cornice" → POP ceiling cornice (12.5 × 6,500.00 = 8,125,000 kobo); "wall sockets"; "power point" / "socket outlets"; POP cornice ↔ POP ceiling cornice both directions; "POP cornice" does NOT match plain POP ceiling; "parlour" / "parlour sockets" / "sitting room" / "lounge" / "parlour tiles" map to Living room lines; negative list: sharp sand≠sand, wall tiles≠floor tiles, 40kg cement≠Cement (50kg bag), aluminium sheets≠roofing sheets, sockets≠cement |
+| U — units | 12 | aliases accepted: `pcs`, `nos`, `each`, `nr`, `No` (piece), `sqm` (m2), `tons` (tonne), `cum` (m3); plural note units (lengths, boxes, trips, bags) against BOQ line units; mismatches → `UNSURE` "unit mismatch": cement in kg vs bag, blocks in bag vs piece, and a stated total in kg is refused rather than priced as excess |
+| L — expired / replayed links | 14 | valid GET shows Approve/Reject and records nothing; GET at exactly 72 h → **410** expired; expired POST → 410, nothing changed, no evidence; 71 h 59 m still valid → POST 200 + one evidence call; replayed POST → **410 Already decided**, no new evidence, `used_at` unchanged; replayed GET → 410; opposite decision on used link → 410, status stays approved; reject then replay → 410, stays rejected; resend cancels old link (GET/POST 410) and new link works once; unknown token GET/POST → 404, real link unaffected; invalid decision → 400; blank / 101-char name → 400; shared audio: 200 before decision, 410 after approval; receipts 409 before decision, 200 text + PDF after |
+| C — CSRF | 12 | login sets `oga_session` + `oga_csrf` and the page embeds the token; POST with no token / wrong token / another session's token → **403**, no project created; raw multipart BOQ upload without token → 403, nothing staged; raw multipart voice upload without token → 403, no gateway call, no row; **all 12 builder POST routes** without a token → 403 and nothing changed (session survives); anonymous POSTs (projects, logout, send) → 401; valid session without the csrf cookie → 403 "missing or expired"; tampered csrf cookie → 403; re-login rotates both cookies (old token 403, new token 303); logout 303 then replay of old session+cookie → 401 |
+| G — gateway sanitization | 11 | `sanitize_text`: connector URL → `[gateway]`, `conn_` id → `[connection]`, body after `HTTP 502:` dropped; IPv4 / `*.internal` / `localhost` → `[address]`; `Bearer` and `api_key=` redacted, raw JSON cut; idempotent, empty-safe, 300-char cap and `limit=`; `GatewayError` sanitizes its own message; `/try` gateway error → **502** masked page, no leak, no leftover temp audio, nothing stored; builder upload gateway error → 502 masked page, no row; Pinecone search failure → keyword fallback, masked reason in DB and on the card; Box evidence exception → decision still 200, error masked in DB/page/card, "Evidence: failed"; Box helper error string masked on the decision page; a raw URL planted in the DB `search_fallback` is re-masked on the review card |
+| A — audio-share off / on | 7 | review card: optional `share_audio` checkbox, "off by default", "written transcript is never shown to the client"; send without share → page says the voice note is not shared, row `audio_share=0`; off link: no `/audio` element, no transcript, audio GET **404** "No voice note is shared on this link."; send with `share_audio=1` → page/row/card say the client can play; on link: client page embeds `/approve/<token>/audio`, audio GET 200 with the exact stored bytes, transcript absent; resend keeps sharing on (old link/audio 410, new audio 200 same bytes); resend of an off link stays off (no `/audio`, audio GET 404, old link 410) |
+| T — pending-total refusal | 7 | second total 250 on the same BOQ line → **409 Send refused** ("already waiting for the client&#x27;s decision on BOQ line 1; only one total-quantity request per BOQ line can be waiting at a time"), stays draft, 0 links, first link intact; resend of a total link while another total on the same line waits → **409 Resend refused**, legacy link untouched; slot freed after client rejection → second total sends; slot freed after 72 h expiry → second total sends (old link 410); **concurrent** `store.send_request` on two total drafts from two connections (threading barrier) → exactly one ok + one conflict, 1 sent, 1 link; a total on a different BOQ line (600 blocks, excess 100 = 3,505,000 kobo) is allowed while line 1 waits; an additional (non-total) request on the same line is allowed while a total waits |
+
+Final result (log `runs/adversarial_phase5.log`):
+
+```
+Oga Said adversarial proof (offline/stubbed; no live API calls)
+Date (UTC): 2026-12-29T03:58:04Z
+  D: 15/15 passed (0 failed)
+  P: 11/11 passed (0 failed)
+  S: 11/11 passed (0 failed)
+  U: 12/12 passed (0 failed)
+  L: 14/14 passed (0 failed)
+  C: 12/12 passed (0 failed)
+  G: 11/11 passed (0 failed)
+  A: 7/7 passed (0 failed)
+  T: 7/7 passed (0 failed)
+TOTAL PASSED: 100/100 | FAILED: 0 | unique_ids: True
+ADVERSARIAL TEST: PASS
+EXIT CODE: 0
+```
+
+Artifacts: `runs/adversarial_test_20261229T035804Z.json` (run_at_utc
+2026-12-29T03:58:04.790652+00:00, target_cases 100, total 100, passed 100,
+failed 0, exit_code 0) and `.csv` (100 rows). Hashes in §6.
+
+First harness run (03:54:50 UTC): **93/100, exit 1** — artifacts
+`runs/adversarial_test_20261229T035450Z.json/.csv` (kept; the 93/100 console
+log was overwritten by the passing rerun). All seven failures were **mistakes
+in the new harness's expectations, not app bugs**; no app code changed:
+
+- `G0005` expected `[gateway]` in a `GatewayError` message whose raw text put
+  the URL *after* `HTTP 502:` — the sanitizer drops everything after the HTTP
+  code first, so the URL was removed entirely and no `[gateway]` placeholder
+  appeared (no leak). The case now puts the URL before the code and asserts
+  `[gateway]`, `HTTP 502` and no leak.
+- `G0008` and `G0011` expected trailing free-text (`provider-body-search-leak`,
+  `provider-planted-leak`) after a URL/IP to be removed, but `sanitize_text`
+  removes URL/address/connection/secret shapes and bodies that follow an HTTP
+  code or JSON brace, not arbitrary trailing words. The fixture texts now put
+  the provider body behind `HTTP 502:` like the real gateway errors, and the
+  cases assert no leak.
+- `T0001` and `T0002` searched the 409 page for `client's`, but the page
+  HTML-escapes the apostrophe (`client&#x27;s`); the assertion now matches the
+  escaped form (the refusal itself was correct).
+- `T0006` and `T0007` reused a builder session created before `T0004`
+  advanced the `FakeClock` by 72 h, so the upload was refused 401 (expired
+  session, as designed). Both now log in a fresh builder after the clock
+  jump.
+
+No bug was found in the app by this harness; the app code
+(`app.py`, `store.py`, `rules.py`, `gateway.py`, `pinecone_compare.py`) is
+byte-identical to the Phase 4 deploy (SHA-256 parity in §3.13).
+
+---
+
+### 3.13 Phase 5 proof build — suites + 1000-case rerun + secret scan + deploy status — 2026-12-29, Offline
+
+All runs use fake/stub gateways and temp SQLite on `127.0.0.1`; no live API
+calls are made. **No app code changed in Phase 5.** What the Phase 5 commit
+adds is proof material only: `adversarial_test.py` (new, standalone offline
+harness, §3.12), the made-up benchmark fixtures `tests/boq-phrases-50.csv`,
+`tests/boq-phrases-50-cases.json`, `tests/boq-phrases-50-targets.csv` (§2.18),
+`README.md` and this file. The app code tested is the Phase 4 commit
+`dab2237f7be90a3ee3c2c90a46dd9416ed1840cd` (what the Sprite runs).
+
+| environment | command | result | exit | log |
+| - | - | - | - | - |
+| Local Windows `.venv` (Python 3.12.1, FastAPI 0.168.5, uvicorn 0.58.0) | `.venv/Scripts/python.exe -m unittest discover -s tests -p "test_*.py"` | **Ran 332 tests in 513.479s … OK** (0 skipped) | **0** | `runs/local_tests_phase5.log` |
+| Local plain `py -3` (Python 3.12.1, no FastAPI) | `py -3 -m unittest discover -s tests -p "test_*.py"` | **Ran 217 tests in 17.582s … OK (skipped=115)** | **0** | `runs/py3_tests_phase5.log` |
+| Sprite `fierce-amber-dragon` (Python 3.14.8) | `.venv/bin/python -m unittest discover -s tests -p "test_*.py"` | **Ran 332 tests in 31.920s … OK** | **0** | `runs/sprite_tests_phase5.log` |
+| Volume + adversarial harness | `./.venv/Scripts/python.exe volume_test.py --out-dir runs` | **1000/1000 PASS, 0 failed** — 2026-12-29T04:02:56Z, seed 20261228 — R 300, M 110, K 120, S 130, A 160, I 120, P 60 | **0** | `runs/volume_phase5.log`, `runs/volume_test_20261229T040256Z.{json,csv}` |
+| Adversarial harness | `./.venv/Scripts/python.exe adversarial_test.py --out-dir runs` | **100/100 PASS, 0 failed** — 2026-12-29T03:58:04Z (§3.12) | **0** | `runs/adversarial_phase5.log`, `runs/adversarial_test_20261229T035804Z.{json,csv}` |
+
+The 332-test count is unchanged from Phase 4 (the 100-case adversarial harness
+is a standalone script, not part of `tests/`); the 115 skipped tests on plain
+`py -3` are the FastAPI-dependent web classes.
+
+**SHA-256 parity, local working tree = Sprite `/home/sprite/oga-said`** (checked
+2026-12-29 04:07 UTC; `adversarial_test.py` exists only in the local repo and
+was not uploaded to the Sprite — it is not app code):
+
+| file | SHA-256 | local = Sprite |
+| - | - | - |
+| `app.py` | `ac4ee0c112132fa1b4cca033d41b848d5c884d9a216e6939d1d05f3da86e7587` | yes |
+| `store.py` | `070bf8dd1736b7809657764b79278b5050c351e9e5646df558e04a528546d42c` | yes |
+| `rules.py` | `a6c5a9b0915dd936cd7cf5d22a35660478d8b7a0d694d546173da171ae833712` | yes |
+| `gateway.py` | `56bc8ff895b0302bf4528bb7880897390336e8776a260d28430bbb484cf3ceaf` | yes |
+| `pinecone_compare.py` | `f35315330d1e0a428b07686bb923c515160901a3b4a8f6881b3d9efb42a2e8e9` | yes |
+| `adversarial_test.py` | `86da18ad4b0918fd18357ec9061fb5c690e9c2e048daf5e758e20b68d10d28c3` | local only (not app code) |
+
+**Deploy status.** Because no app code changed, the Sprite was **not**
+redeployed and the service was **not** restarted. Read-only state check after
+the runs (`systemctl show oga-said.service`):
+`ActiveState=active`, `SubState=running`, `MainPID=3892`,
+`NRestarts=0`, `ActiveEnterTimestamp=Tue 2026-12-29 03:07:10 UTC` — the same
+process started by the Phase 4 deploy (§2.17). The live Pinecone benchmark #3
+(§2.18) ran against that unchanged service.
+
+### 3.14 Security / private-file scan (Phase 5 proof) — 2026-12-29, Offline
+
+Scope: the changed/new commit-eligible files (`adversarial_test.py`,
+`tests/boq-phrases-50.csv`, `tests/boq-phrases-50-cases.json`,
+`tests/boq-phrases-50-targets.csv`, `README.md`, `docs/proofs.md`), plus
+`git status`, `git check-ignore`, and the new `runs/` logs and artifacts
+(`adversarial_phase5.log`, `adversarial_test_*.json/.csv`,
+`phrases50_phase5.log`, `pinecone_compare_20261229T035116Z.json/.csv`,
+`sprite_tests_phase5.log`, `local_tests_phase5.log`, `py3_tests_phase5.log`,
+`volume_phase5.log`, `volume_test_20261229T040256Z.json/.csv`). Checked for:
+passcode literals, gateway/connector URLs and connection ids, API key shapes
+(`sk-`, `AIza`, `gsk_`, `pcsk_`, `Bearer`), PEM blocks, real approval tokens,
+`.env`/SQLite/real-audio files. Result: **clean** — only made-up test fixtures
+(`*.example` hosts, fake `conn_*` ids, fake key shapes inside the harness's
+sanitizer test inputs) and no live values; the live benchmark log
+(`runs/phrases50_phase5.log`) contains no `http` substring, and no log
+contains a gateway URL, `conn_` id, passcode, approval token or cookie. The
+new fixtures are labelled made-up in the files themselves. `git check-ignore`
+confirms `runs/` and `tests/audio-real/` stay ignored; the four new
+commit-eligible files are `adversarial_test.py` and the three
+`tests/boq-phrases-50*` files above. Doc hashes and the §2.18 table were
+cross-checked by script against `runs/phrases50_table.md` (50/50 rows
+identical).
+
+---
+
 ## 4. Exit codes
 
 `killtest.py`
@@ -1205,6 +1515,14 @@ from the local runs in §3.9.
 | 1 | ran; one or more cases failed (`VOLUME TEST: FAIL`); failures listed with case IDs, JSON/CSV artifacts written |
 | 2 | config/setup error (FastAPI/uvicorn missing in the interpreter, setup exception), or generated case count ≠ 1000 / duplicate IDs |
 
+`adversarial_test.py`
+
+| code | meaning |
+| - | - |
+| 0 | ran; all 100 targeted cases passed (`ADVERSARIAL TEST: PASS`) |
+| 1 | ran; one or more cases failed (`ADVERSARIAL TEST: FAIL`); failures listed with case IDs, JSON/CSV artifacts written |
+| 2 | config/setup error (FastAPI/uvicorn missing in the interpreter, setup exception), or generated case count ≠ 100 / duplicate IDs |
+
 `killtest.py --check-config` exits 0 when config is complete (no API calls),
 2 when something is missing.
 
@@ -1220,12 +1538,14 @@ py -3 -m venv .venv
 ./.venv/Scripts/python.exe -m unittest discover -s tests -p "test_*.py" -v   # 332 OK, exit 0
 py -3 -m unittest discover -s tests -p "test_*.py"                            # 217 OK, 115 skipped, exit 0
 ./.venv/Scripts/python.exe volume_test.py --out-dir runs                      # 1000/1000 PASS, 0 failed, exit 0
+./.venv/Scripts/python.exe adversarial_test.py --out-dir runs                 # 100/100 PASS, 0 failed, exit 0
 ```
 
-(The counts in the comments are for the Phase 4 build, 2026-12-29; the final
+(The counts in the comments are for the Phase 4 build and the Phase 5 rerun
+of the same app code, 2026-12-29; the final
 pre-submission fixes build gave 280 / 195 + 85 skipped, the builder-feedback
 build of 2026-12-28 gave 245 / 182 + 63 skipped, and Phase 3 gave 305 / 206 +
-99 skipped, as listed in §1 and §3.1–§3.9.)
+99 skipped, as listed in §1 and §3.1–§3.9, §3.13.)
 
 On Linux/Sprite the same is `python3 -m venv .venv && .venv/bin/python -m pip
 install -r requirements.txt && .venv/bin/python -m unittest discover -s tests -p
@@ -1304,6 +1624,19 @@ targets, documents upserted with `_id = "<project_id>:<line_no>"` and
   --cases-json runs/killtest_20261227T001607Z.json \
   --targets-csv tests/boq-confusing-targets.csv \
   --project-id bench-confusing-20261229 --out-dir runs ; echo "exit=$?"
+```
+
+Project-scoped benchmark #3 (50 made-up phrases, 50-line made-up BOQ, explicit
+targets + primary; the cases JSON is committed as `tests/boq-phrases-50-cases.json`
+and is labelled made-up — no voice recordings; use a fresh `--project-id`
+per run or `--skip-upsert` for a read-only rerun):
+
+```bash
+.venv/bin/python pinecone_compare.py \
+  --boq tests/boq-phrases-50.csv \
+  --cases-json tests/boq-phrases-50-cases.json \
+  --targets-csv tests/boq-phrases-50-targets.csv \
+  --project-id bench-phrases-50-20261229 --out-dir runs ; echo "exit=$?"
 ```
 
 `--cases-json` is the saved kill-test JSON (private run artifact, git-ignored
@@ -1468,6 +1801,20 @@ on `/try`; two Box uploads. Sanitized outputs:
 | `volume_phase4.log` | `7693c91c4d9f832c5383d21f35bbbfcfbdee906e8a48520463049f1f394f6c7f` |
 | `volume_test_20261229T032745Z.json` | `6770add122d1e1af00ce10eb3b363ce26d5874ddf2a05eabb500b74b42377936` |
 | `volume_test_20261229T032745Z.csv` | `a9b6b7c2d45288f347561728e0d5318e63304b9bed4995b099b8d95d3f9cb1d9` |
+| `pinecone_compare_20261229T035116Z.csv` | `1bd306aabde376328de54d23013c926530ff4ddbc087aea91442bad9c482ac02` |
+| `pinecone_compare_20261229T035116Z.json` | `6514e4c96e581ac525e1dc09d38f1d0c28e64a7053452f34f96081eaabae4150` |
+| `phrases50_phase5.log` | `f93266c72477b9a821113224ea17c20114e2a85eeaee1ea05c4240862a8e9f10` |
+| `adversarial_phase5.log` | `15f4a5f90389016d64deca88aa8bf7df1b3ecb2340f38a646c6dab9a2addd2c6` |
+| `adversarial_test_20261229T035804Z.json` | `5fb2404d1eeae060d98bd7e0f6b72457c97da53f39715fbcc3f543db7703ea4f` |
+| `adversarial_test_20261229T035804Z.csv` | `07f98e0859bdfa79fc470f21effec123b0e1d72e5e0c51e5d455d3fdc5d864f0` |
+| `adversarial_test_20261229T035450Z.json` (first run, 93/100) | `aa2b7f88ca75385475101d7bdc256fcd2cc928ebb17f1de5eb35670c62a82ef3` |
+| `adversarial_test_20261229T035450Z.csv` (first run, 93/100) | `6c1547be5636760d976201f53055bc3534b16f3ac12006e60fb4f9124455acc0` |
+| `sprite_tests_phase5.log` | `fd296853f9b8eeea3160d8e512051c81ebaadab0b2c9420447288febd60537c2` |
+| `local_tests_phase5.log` | `75d6b652645546180e63a28fd2812177e1d1bddd87083304d3d3f7cc809d68a1` |
+| `py3_tests_phase5.log` | `5707c6e78482d127f9067c0ff95c79970329680693c8eb09f805472559c52fc9` |
+| `volume_phase5.log` | `a693511542c0440cf64b1aab1e8845e8bd06d40eceda9b3e44e6736b71c4c9d6` |
+| `volume_test_20261229T040256Z.json` | `a9636b0f81428a5f986328d78dfb6b6398eae8c63c82884f7bbe8ad9f59094c6` |
+| `volume_test_20261229T040256Z.csv` | `a9b6b7c2d45288f347561728e0d5318e63304b9bed4995b099b8d95d3f9cb1d9` |
 
 The GitHub Actions run `52440548887` has no local artifact; its state is
 verifiable anonymously at
