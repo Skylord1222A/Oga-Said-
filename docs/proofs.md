@@ -1722,6 +1722,24 @@ pattern hits are made-up fixtures and public URLs:
   audit log.
 - `git check-ignore` confirms `runs/` and `tests/audio-real/` stay ignored.
 
+### 3.17 CI — GitHub Actions run 52630766072 on commit 716efb3 — 2026-12-29 22:48:38–22:49:46 UTC, Offline (CI, fake gateways)
+
+Checked anonymously via `curl https://api.github.com/repos/Skylord1222A/Oga-Said-/actions/runs`
+(no credentials, no `gh` CLI). Run **52630766072** on commit
+`716efb3515f9c31f633d86c5541a21b15359da58` (`refs/heads/main` = local HEAD at
+push time): `status=completed`, `conclusion=success`, created
+2026-12-29T22:48:38Z, updated 22:49:46Z,
+`https://github.com/Skylord1222A/Oga-Said-/actions/runs/52630766072`.
+
+| job | id | started–completed (UTC) | conclusion | steps |
+| - | - | - | - | - |
+| Offline suite + 1000-case harness (Python 3.12, fake gateways) | 162868271719 | 22:48:45–22:49:46 | **success** | checkout, setup-python 3.12, install dependencies, **Offline test suite** (365 tests, FastAPI + SQLite on 127.0.0.1, fake Deepgram/Gemini/Box/Pinecone), **1000-case stubbed volume harness**, **100-case targeted adversarial harness** (new step in `.github/workflows/tests.yml`) — all success |
+| Unit tests without the web stack (Python 3.14, no pip installs) | 162868271282 | 22:48:59–22:49:12 | **success** | checkout, setup-python 3.14, pure-stdlib unit tests (web classes skip) |
+
+No secrets or gateway env vars are configured in CI; the workflow uses fakes
+only. The CI run itself produces no local artifact (the polling log
+`runs/ci_audit.log` holds only timestamps and the anonymous API status).
+
 ---
 
 ## 4. Exit codes
@@ -2080,6 +2098,11 @@ on `/try`; two Box uploads. Sanitized outputs:
 The GitHub Actions run `52440548887` has no local artifact; its state is
 verifiable anonymously at
 `https://api.github.com/repos/Skylord1222A/Oga-Said-/actions/runs/52440548887`.
+The audit-build CI run `52630766072` (commit `716efb3`, success — §3.17) also
+has no local artifact; its state is verifiable anonymously at
+`https://api.github.com/repos/Skylord1222A/Oga-Said-/actions/runs/52630766072`.
+The only local file from polling it is `runs/ci_audit.log` (timestamps and
+`status conclusion updated_at` lines only; not a build artifact).
 
 The two `*_error.json` artifacts from the 2026-12-26 HTTP 404 attempts are also
 in `runs/` but contain the connector gateway URL, so they are intentionally not
