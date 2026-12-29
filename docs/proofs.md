@@ -90,6 +90,7 @@ are listed at the end so copies can be checked.
 | Automated test suite, plain `py -3` (Phase 4 build) | 2026-12-29 03:24:48–03:25:01 UTC | Offline | **217 OK + 115 web tests skipped** (11.757 s) | **0** |
 | Volume + adversarial harness rerun on the Phase 4 build | 2026-12-29 03:27:45 UTC | Offline/stubbed | **1000/1000 PASS**, 0 failed — R 300, M 110, K 120, S 130, A 160, I 120, P 60 | **0** |
 | Secret/private-file scan (Phase 4 build) | 2026-12-29 | Offline | clean (see §3.10) | — |
+| GitHub Actions run for push `cdfe30b` (`.github/workflows/tests.yml`) | 2026-12-29 03:23:29–03:24:22 UTC | GitHub-hosted runner (offline tests) | run `52440548887` **completed / success** — both jobs success: Python 3.14 pure-stdlib unit tests, and Python 3.12 offline suite + 1000-case harness | 0 (run conclusion: success) |
 | Cold boot (Sprite reboot) | — | — | **not tested** | — |
 
 ---
@@ -1149,6 +1150,24 @@ gateway URL, `conn_` id, passcode, approval token or cookie when scanned with
 the same patterns as the source files (the live check prints only statuses,
 markers and counts by design).
 
+### 3.11 GitHub Actions CI — 2026-12-29, GitHub-hosted runner (offline tests)
+
+Workflow `.github/workflows/tests.yml`, triggered by the Phase 4 push
+(`cdfe30b`), observed anonymously through the public API
+`GET https://api.github.com/repos/Skylord1222A/Oga-Said-/actions/runs` (no
+credentials used). Run id `52440548887`, event `push`, head `cdfe30b`,
+created 2026-12-29 03:23:29 UTC, completed 03:24:22 UTC, **conclusion:
+success**. Jobs (both `completed` / `success`):
+
+| job | ran | steps that matter |
+| - | - | - |
+| Unit tests without the web stack (Python 3.14, no pip installs) | 03:23:37–03:23:46 UTC | checkout, setup-python, pure-stdlib unit tests (web test classes skip when FastAPI is absent) |
+| Offline suite + 1000-case harness (Python 3.12, fake gateways) | 03:23:35–03:24:22 UTC | checkout, setup-python, pip install `requirements.txt`, offline test suite (FastAPI + SQLite on 127.0.0.1, fake gateways), 1000-case stubbed volume harness |
+
+The workflow uses no secrets and no gateway env vars; the job logs were not
+downloaded (anonymous API only), so the exact assertion counts are the ones
+from the local runs in §3.9.
+
 ---
 
 ## 4. Exit codes
@@ -1449,6 +1468,10 @@ on `/try`; two Box uploads. Sanitized outputs:
 | `volume_phase4.log` | `7693c91c4d9f832c5383d21f35bbbfcfbdee906e8a48520463049f1f394f6c7f` |
 | `volume_test_20261229T032745Z.json` | `6770add122d1e1af00ce10eb3b363ce26d5874ddf2a05eabb500b74b42377936` |
 | `volume_test_20261229T032745Z.csv` | `a9b6b7c2d45288f347561728e0d5318e63304b9bed4995b099b8d95d3f9cb1d9` |
+
+The GitHub Actions run `52440548887` has no local artifact; its state is
+verifiable anonymously at
+`https://api.github.com/repos/Skylord1222A/Oga-Said-/actions/runs/52440548887`.
 
 The two `*_error.json` artifacts from the 2026-12-26 HTTP 404 attempts are also
 in `runs/` but contain the connector gateway URL, so they are intentionally not
