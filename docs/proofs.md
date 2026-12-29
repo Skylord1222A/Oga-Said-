@@ -12,6 +12,11 @@ The pre-submission fixes build was deployed and restarted on 2026-12-29
 00:50:26 UTC; its Sprite offline suite ran at ~00:51 UTC; its live E2E #4 ran
 01:03–01:05 UTC; its final local suites and 1000-case harness rerun ran
 01:1x–01:19 UTC.
+The financial-correctness + judge-demo build was deployed to the Sprite at
+02:24 UTC, its live E2E #5 ran 02:25–02:34 UTC (three attempts: a transient
+502, then a real finding about the built-in sample clip, then a clean run),
+the sample-clip fix was deployed and the service restarted at 02:32:39 UTC,
+and the final local suites and 1000-case harness rerun ran 02:45-02:48 UTC.
 
 Raw artifacts live in the git-ignored `runs/` directory; their SHA-256 hashes
 are listed at the end so copies can be checked.
@@ -55,6 +60,16 @@ are listed at the end so copies can be checked.
 | Automated test suite, plain `py -3` (final pre-submission code) | 2026-12-29 01:1x UTC | Offline | **195 OK + 85 web tests skipped** (7.437 s) | **0** |
 | Volume + adversarial harness rerun on the final pre-submission code | 2026-12-29 01:19:11 UTC | Offline/stubbed | **1000/1000 PASS**, 0 failed — R 300, M 110, K 120, S 130, A 160, I 120, P 60 | **0** |
 | Secret/private-file scan (pre-submission fixes build) | 2026-12-29 | Offline | clean (see §3.6) | — |
+| Automated test suite, Sprite `~/oga-said/.venv` (Phase 3 build, first deploy) | 2026-12-29 02:24 UTC | Offline | **305/305 OK** (28.309 s) | **0** |
+| Automated test suite, Sprite `~/oga-said/.venv` (Phase 3 build, final code incl. sample-clip fix) | 2026-12-29 02:31 UTC | Offline | **305/305 OK** (27.814 s) | **0** |
+| Deploy of financial-correctness + judge-demo build + restart | 2026-12-29 02:32:39 UTC | Live (deploy only) | active, `MainPID=3427`, `NRestarts=0`; local login 200, local `/try` 200; external login 200, external `/try` 200, external `/static/recorder.js` 200 | — |
+| Live E2E #5 (Phase 3 build), attempt 1 | 2026-12-29 02:25:30 UTC project create | Live | project `b8f9d907a3f2`; **48/49 checks**, then 2nd voice upload returned **502** (transient gateway error), script exit 1; request 7 approved, Box zip file id `2685287540680`; sanitized output kept (§2.15) | 1 |
+| Live E2E #5 (Phase 3 build), attempt 2 | 2026-12-29 02:26:26 UTC project create | Live | project `c213079dc420`; **82/83 checks**; only `try_sample_result` failed: live transcript "We need 15 boxes of floor tiles for the living room." → quantity type unclear, demo showed no price/preview. Fixed by a new sample clip saying "extra" (§2.15) | 1 |
+| Live E2E #5 (Phase 3 build), attempt 3, final code | 2026-12-29 02:32:57–02:33:34 UTC | Live | **83/83 checks PASS**, exit **0** — project `7e6ef9e955c0`; see §2.15 | **0** |
+| Automated test suite, local Windows `.venv` (Phase 3 build, final code) | 2026-12-29 02:41-02:47 UTC | Offline | **305/305 OK** (344.311 s, 0 skipped) | **0** |
+| Automated test suite, plain `py -3` (Phase 3 build, final code) | 2026-12-29 02:47 UTC | Offline | **206 OK + 99 web tests skipped** (10.338 s) | **0** |
+| Volume + adversarial harness rerun on the Phase 3 final code | 2026-12-29 02:47:43 UTC | Offline/stubbed | **1000/1000 PASS**, 0 failed — R 300, M 110, K 120, S 130, A 160, I 120, P 60 | **0** |
+| Secret/private-file scan (Phase 3 build) | 2026-12-29 | Offline | clean (see §3.8) | — |
 | Cold boot (Sprite reboot) | — | — | **not tested** | — |
 
 ---
@@ -402,6 +417,140 @@ retry log and is not kept as an artifact.
 Script summary lines: `E2E_SUBMISSION_CHECKS total=60 passed=60 failed=0`,
 `E2E_SUBMISSION_EXIT=0`.
 
+### 2.14 Deploy of the financial-correctness + judge-demo build + restart — 2026-12-29 02:32:39 UTC, Live (deploy only)
+
+Changed files were sent to `/home/sprite/oga-said` with a tar stream over
+`sprite exec --stdin` (`EXTRACT_OK`; `__pycache__` cleared): `app.py`,
+`boq_search.py`, `box_check.py`, `evidence.py`, `gateway.py`, `rules.py`,
+`store.py`, `static/sample-voice.wav`, `tests/test_boq_search.py`,
+`tests/test_core_web.py`, `tests/test_feedback_web.py`,
+`tests/test_phase3.py`, `tests/test_pinecone_search.py`,
+`tests/test_submission_fixes.py`, `volume_test.py`, `.gitignore`. After the
+live sample-clip finding in §2.15 a second tar stream replaced `app.py`
+(`/try` copy sentence), `static/sample-voice.wav` (new synthetic clip) and
+`tests/test_phase3.py`. No live API call was made for the deploys or the
+Sprite tests. `/static/sample-voice.wav` is not a public route (only
+`/static/recorder.js` is served); the sample is read server-side by the
+`/try` sample button.
+
+SHA-256 parity local == Sprite (all 21 files re-checked after the final
+deploy):
+
+| file | SHA-256 |
+| - | - |
+| `app.py` | `3d745e042369662e16770b00284a681e086c7395b1bd6544f47dd5fbf108f1b1` |
+| `rules.py` | `a6c5a9b0915dd936cd7cf5d22a35660478d8b7a0d694d546173da171ae833712` |
+| `compare.py` | `d0d29739e154be66000a879245824e78e8eb9d249d29e3b1eee4cbde7d4575cd` |
+| `store.py` | `d0aacf3ae1d4b2bedeb74c84772fd6fdf9ce516860286b8a48a3cc4d06a9ad15` |
+| `receipt.py` | `a733cacac80d4bf7257c09dbd07488ed78cea9dd1c5eaa11217a562d9c09e4d9` |
+| `evidence.py` | `f654bcf61fe30b2e3944640cc5925b6c6b3c96e7bc5c3f07d0c9879256bbaab7` |
+| `gateway.py` | `56bc8ff895b0302bf4528bb7880897390336e8776a260d28430bbb484cf3ceaf` |
+| `boq_search.py` | `2e067b6d738f8c944f8d01b2513eff97bd6c5a324371c0223b6502da8df2c7c9` |
+| `box_check.py` | `cd3181bb15d77b536a26dfb1634a2049560f36d07ac60abf4fbd9510cbf811c5` |
+| `keyword_search.py` | `ea32a7151bbc0aa245c10ef5c87aa70e108ca3bd09baa62bce2364547fb8df09` |
+| `money.py` | `7ff15b42b73a31c0af0f424cdc059a8df5c699cdf026b2e4c4e4dde9370028df` |
+| `boq.py` | `8c8bad3c05b02f707f395ee75b2523dbce3b679a94500fdd81ed4b5487c61528` |
+| `static/recorder.js` | `182c6405c3d28c4539738069fabc9ab97a56138e9304bea2158d1e7643cfbb07` |
+| `static/sample-voice.wav` | `fa39ed790d578708746f85628e7eb1203fff82a960060be23719c122fe9d45a0` |
+| `tests/test_phase3.py` | `49516141afebc383e27862ee980142183d834ef9d8f2c9aa5a488d01484a803e` |
+| `tests/test_submission_fixes.py` | `c9505949587516c97a7722eda4866a86ba43cb887968deca838d6836c218ee87` |
+| `tests/test_core_web.py` | `c5e760e9547e03c6e9eb4d069b49ca6b9014912b7219d759a31efb244e72c538` |
+| `tests/test_feedback_web.py` | `e2453c8d42f0fbc513858c523f5b91a6619a9d772bde18ac7d7bc301a85ad6c2` |
+| `tests/test_pinecone_search.py` | `3c0565546f9fa1fe8a12bc3afb1bf482acf593905eda2169459044b989a3f60b` |
+| `tests/test_boq_search.py` | `29b23867b4309e65c9311ee7b756fb76fddcafb46a5ed2b7670f2b7b563ab57d` |
+| `volume_test.py` | `75b2c431dc610618b47242e1ac87611b9007c4bd6ad872f4f8acf3040d752842` |
+
+| step | result |
+| - | - |
+| Sprite offline suite `.venv/bin/python -m unittest discover -s tests` (first deploy, before the sample-clip fix) | **Ran 305 tests in 28.309s … OK**, exit **0** |
+| Sprite offline suite (final code incl. sample-clip fix) | **Ran 305 tests in 27.814s … OK**, exit **0** |
+| `sudo systemctl restart oga-said.service` | active; `ActiveEnterTimestamp=Tue 2026-12-29 02:32:39 UTC`, `MainPID=3427`, `NRestarts=0` |
+| Local login / local `/try` on the Sprite | HTTP **200** / **200** |
+| External login / external `/try` / external `/static/recorder.js` | HTTP **200** / **200** / **200** |
+
+### 2.15 Live E2E #5 — financial-correctness + judge-demo build — 2026-12-29 02:25–02:34 UTC, Live (Deepgram + Gemini + Pinecone + Box)
+
+Script: `runs/e2e_submission.py` (git-ignored; reads the passcode from
+`OGASAID_PASSCODE`; scrubs passcode, approval tokens, gateway URLs, folder
+settings and `conn_` ids from its output; SHA-256
+`e03de97893e9ace98b2b40a51ff644d3e04692c6acf1b23c822e996b11907ca4`).
+83 checks. Five live voice calls (`case01.m4a` → request 1 of the project,
+`case05.m4a` → request 2, `case01.m4a` again → request 3 for the
+pending-total/stale-price proof, `case05.m4a` once on `/try` upload, and the
+built-in sample clip on `/try`) and two Box uploads; every CSRF, edit, pick,
+ledger, resend, receipt and replay step runs through the app's own routes
+with no extra API calls. Before the live runs the same script was dry-run
+against the local stub server (`runs/_stub_server_e2e.py`, fake
+voice/evidence, keyword search) and passed 83/83.
+
+**Attempt 1 (48/49 checks, exit 1 — transient gateway error).** Project
+`b8f9d907a3f2` (created `2026-12-29T02:25:30Z`): all checks up to request 7's
+approval and Box upload passed (Box zip
+`oga-said-b8f9d907a3f2-request-7-approved.zip`, file id `2685287540680`);
+the second voice upload returned **502** (`BLOCKER: voice upload 2 failed`)
+and no request row was created (the project has only request 7). No product
+change was needed. Sanitized output kept in
+`runs/e2e_submission_p3_attempt1.log`.
+
+**Attempt 2 (82/83 checks, exit 1 — real finding in the built-in sample
+clip).** Project `c213079dc420` (created `2026-12-29T02:26:26Z`; requests 8,
+9, 10 created `02:26:58`–`02:27:05Z`): only `try_sample_result` failed. Live
+Deepgram transcribed the old built-in clip ("We need fifteen boxes of floor
+tiles for the living room.") as "We need 15 boxes of floor tiles for the
+living room." and Gemini returned quantity type "Not clear", so the `/try`
+result page said "The note is not clear enough to price safely …", "Amount
+not priced", and showed no client-card or receipt preview. The same result
+was reproduced with a direct POST of the sample button. **Fix:** replaced
+`static/sample-voice.wav` with a synthetic clip saying "Client wants fifteen
+extra boxes of floor tiles for the living room." (same Windows SAPI TTS voice
+and rate; `tools/make_audio.ps1` now regenerates it), updated the `/try`
+sample sentence and the test fixtures, and made the E2E check look for
+"extra boxes of floor tiles for the living room". No decision rule was
+changed. Sanitized output kept in
+`runs/e2e_submission_p3_attempt2.log`.
+
+**Attempt 3 (clean rerun, 83/83 checks PASS, exit 0).** Project
+`7e6ef9e955c0` (created `2026-12-29T02:32:57Z`, company "Chinedu Builders
+Ltd"); request 11 created `02:33:28Z`, request 12 `02:33:30Z`, request 13
+`02:33:34Z`.
+
+| check group | live result |
+| - | - |
+| Public Try page + login link (no login) | `GET /try` 200: "No passcode needed", sample BOQ, limits, `name='sample' value='1'` "Use the sample voice note" "made-up synthetic clip", "fifteen extra boxes of floor tiles"; login page links `/try` |
+| CSRF | login sets the `oga_csrf` cookie; builder page carries `name='csrf_token'`; POST `/builder/projects` and multipart BOQ upload without the token → **403** "Security check failed" "Nothing was changed", project count unchanged |
+| CSV BOQ preview + confirm | preview 200, 0 rows before confirm; confirm → 5 lines; totals 3,168,000.00 / 0.00 / 3,168,000.00 |
+| Request 11 (`case01.m4a`, after 30 s Pinecone wait) | `MORE_OF_ITEM`, socket outlet, 2 additional, line 1, **3,700,000 kobo (NGN 37,000.00)**, `search_engine=pinecone`, no fallback; review card has hidden CSRF token, "Let the client hear the voice note (optional)", "Voice note sharing is off by default.", "The written transcript is never shown to the client." |
+| Edits on request 11 | transcript "we no need sockets again, comot 5" → `UNSURE`, unpriced, not sendable, 0 links; 5001-char transcript → **400** "5000 characters or fewer … Nothing was changed."; action "We go use five bags less" → `UNSURE`, amount not priced, sendable 0, reason "remove, return or change work … in the action"; restore transcript → `MORE_OF_ITEM`, 3,700,000 kobo |
+| Send 1 (default off) → resend | sent page: "The voice note is not shared with the client.", `wa.me` share link; card: "Voice note sharing: off"; resend: old link **410** on GET and POST, both link rows `audio_share=0`, request still sent |
+| Client page 1 (audio off) | brand `<h2>Chinedu Builders Ltd</h2>`, amount NGN 37,000.00, name required, transcript/reason absent, **no** "Voice note" text, no `/audio` link; `GET /approve/<link>/audio` → **404**; GET page and audio never approved |
+| Approve 1 without name / bad token | **400** name required; tampered token **404** |
+| Approve 1 as "Ada Client" | 200; link approved by Ada Client; receipts `.txt` 200 and `.pdf` 200 (1,471 bytes); Box zip `oga-said-7e6ef9e955c0-request-11-approved.zip` (file id `2685298603124`); replay GET/POST **410**; edit after approval **409**, resend after approval **409**; decided card "Voice note sharing: off."; dashboard 3,168,000.00 + 37,000.00 = 3,205,000.00 |
+| Request 12 (`case05.m4a`) | `MORE_OF_ITEM`, floor tiles 15 extra, line 3 Floor tiles 600x600, **24,750,000 kobo (NGN 247,500.00)**, `search_engine=pinecone`, top-3 lines shown [3, 2] |
+| Edits on request 12 | action "do not add floor tiles" → `UNSURE`; transcript "comot 5 floor tiles again" → `UNSURE` reason "the note asks to remove, return or change work ('comot' in the transcript); treat it as a deduction — clarify the revised quantity with the builder"; restore → `MORE_OF_ITEM`; item "tiles" 45 total → `UNSURE` "item 'tiles' matches 2 BOQ lines (line 2, 3); ambiguous, ask which one"; pick line 99 → **400**; pick line 3 → excess 5, **8,250,000 kobo (NGN 82,500.00)**, draft |
+| Cumulative ledger | sockets "make it 10 total" → `IN_SCOPE`, amount 0, "stated total 10 no is within the covered quantity 10 (BOQ 8 + approved extras 2) on line 1; no extra cost", not sendable; "12 total" → `MORE_OF_ITEM`, excess 2, **3,700,000 kobo (NGN 37,000.00)** |
+| Send 2 with audio sharing on | sent page: "The client can play the voice note on this link."; card "Voice note sharing: on" |
+| Request 13 (`case01.m4a`) pending-total refusal | edited to "12 total" → `MORE_OF_ITEM`, excess 2, 3,700,000 kobo, draft; send while request 12 waits → **409** "Send refused" "request #12 is already waiting for the client's decision on BOQ line 1; only one total-quantity request per BOQ line can be waiting at a time", request 13 stays draft |
+| Client page 2 (audio on) + audio route | brand, "Voice note (optional)" with `src='/approve/<link>/audio'`, "The written transcript is not shown."; `GET …/audio` → **200** `audio/mp4` 91,998 bytes; GET never approved |
+| Approve 2 as "Ada Client" | 200; Box zip `oga-said-7e6ef9e955c0-request-12-approved.zip` (file id `2685301125034`) |
+| Stale send of request 13 after approval 2 | **409** "Price changed" "was NGN 37,000.00, now NGN 0.00" "The draft now says: IN_SCOPE (amount NGN 0.00)" "Nothing was sent"; row refreshed: draft `IN_SCOPE`, amount 0, sendable 0, reason "stated total 12 no is within the covered quantity 12 (BOQ 8 + approved extras 4) on line 1; no extra cost", 0 links, evidence none; card not sendable |
+| Dashboard final / decided card 2 | **Original BOQ 3,168,000.00 + Approved Extras 74,000.00 = New Contract Sum 3,242,000.00**; request 12 card "Decided by: Ada Client.", "Evidence: uploaded", "Voice note sharing: on." |
+| Public `/try` upload (`case05.m4a`) | 200 "Demo result — nothing was saved and nothing was sent"; plain words, NGN 270,000.00, client-card + receipt previews, no internal codes, no `oga_session`/`oga_csrf` cookie |
+| Public `/try` sample button (new clip) | 200 "Demo result"; transcript contains "extra boxes of floor tiles for the living room"; `MORE_OF_ITEM` in plain words ("Extra work on an item already in the contract", "Extra (on top of the contract)"); line 2 Floor tiles 600x600; **NGN 270,000.00**; no internal codes; "What the client would see (preview only — sample data)" `<h2>Sample Builders Ltd (demo)</h2>`; "Sample receipt if the client approved (preview only — made-up data)" "Decided by: Sample Client (made-up)" "Amount: NGN 270,000.00"; no `oga_session`/`oga_csrf` cookie |
+| Nothing saved by `/try` | DB row counts equal before and after both `/try` POSTs (`projects` 9, `requests` 13, `boq_lines` 57, `approval_links` 15); `data/try/` empty |
+
+Script summary lines: `E2E_SUBMISSION_CHECKS total=83 passed=83 failed=0`,
+`E2E_SUBMISSION_EXIT=0`. Sanitized output: `runs/e2e_submission_p3.log`.
+
+DB facts for project `7e6ef9e955c0` after the run: request 11 `approved`,
+`MORE_OF_ITEM`, 3,700,000 kobo, `audio_share=0`, evidence `uploaded`, file id
+`2685298603124`; request 12 `approved`, `MORE_OF_ITEM`, 3,700,000 kobo,
+`audio_share=1`, evidence `uploaded`, file id `2685301125034`; request 13
+`draft`, `IN_SCOPE`, 0 kobo, no links, evidence `none`. Links: request 11 has
+the resend-cancelled unused link (`expires_at` `2026-12-29T02:33:28Z`) and
+the used link (`approved`, "Ada Client", decided `2026-12-29T02:33:28Z`,
+expires `2027-01-01T02:33:28Z`); request 12 has one used link (`approved`,
+"Ada Client", decided `2026-12-29T02:33:34Z`, expires `2027-01-01T02:33:30Z`).
+
 ---
 
 ## 3. Offline batches
@@ -698,6 +847,85 @@ passcode strings, and the public app URL. `runs/` (E2E scripts, logs, stub
 state) and `tests/audio-real/` are matched by `.gitignore` and are not
 committed.
 
+### 3.7 Financial-correctness + judge-demo build — suites + 1000-case rerun — 2026-12-29, Offline
+
+All runs in this subsection use fake/stub gateways and temp SQLite on
+`127.0.0.1`; no live API calls are made. The code tested here is
+byte-identical to the Sprite deploy in §2.14 (SHA-256 parity listed there).
+
+What changed (uncommitted until the commit that adds this section):
+
+| area | change |
+| - | - |
+| `store.py` | `send_request`, `claim_link`, `resend_link` take a `recompute` callback and run it inside the same `BEGIN IMMEDIATE` transaction: a total-quantity draft whose amount changed is refreshed and refused (`QuoteChangedError` / `LinkStale`), a stale approval cancels open links and returns the request to draft; one pending total-quantity request per BOQ line (`ConflictError`); `audio_share` flag on requests/links (default 0) |
+| `rules.py` | removal phrases "We go use five bags less", "Forget the five bags of cement", "Make we no buy that five bags cement", "Oga say we no add two sockets again" in the extracted action or the raw transcript → `UNSURE`, never priced |
+| `gateway.py`, `evidence.py`, `boq_search.py`, `box_check.py` | `sanitize_text` masks URLs, IPs/internal hosts, `conn_` ids, bearer/api-key shapes and provider bodies (`[gateway]`, `[address]`, `[connection]`, `[redacted]`, ≤ 300 chars); `GatewayError` always sanitizes; Box and Pinecone errors stored masked |
+| `app.py` | CSRF token on every builder POST (double-submit cookie bound to the session hash, **403** on missing/wrong/other-session token); send form checkbox "Let the client hear the voice note (optional)" off by default; `/approve/<link>/audio` 404 when off; `/try` sample button (server-side `static/sample-voice.wav`) + plain-words result + client-card and receipt previews; recompute wired into send, resend and approval |
+| `static/sample-voice.wav`, `tools/make_audio.ps1` | built-in `/try` sample clip: synthetic Windows SAPI TTS, "Client wants fifteen extra boxes of floor tiles for the living room." (says "extra" on purpose — the earlier wording was read live as an unclear quantity type, §2.15) |
+| `.gitignore` | `!static/sample-voice.wav` exception so the synthetic sample clip is committed while other `*.wav` stay ignored |
+| `tests/test_phase3.py` (**new**, 25 tests) | 5 gateway-sanitize unit tests, 3 removal-phrase unit tests, 3 store-ledger concurrency unit tests, 14 web tests (see below) |
+| `tests/test_pinecone_search.py`, `tests/test_boq_search.py`, `volume_test.py` | expectations updated from the leaked gateway URL to the masked `[gateway]` text |
+| `README.md`, `docs/proofs.md` | Phase 3 section, Pinecone = BOQ suggestions wording, live E2E #5 and these numbers |
+
+Final results on the final code:
+
+| environment | command | result | exit | log |
+| - | - | - | - | - |
+| Local Windows `.venv` (Python 3.12.1, FastAPI 0.168.5, uvicorn 0.58.0) | `.venv/Scripts/python.exe -m unittest discover -s tests -p "test_*.py"` | **Ran 305 tests in 344.311s … OK** (0 skipped) | **0** | `runs/full_suite_venv_phase3_final.log` |
+| Local plain `py -3` (Python 3.12.1, no FastAPI) | `py -3 -m unittest discover -s tests -p "test_*.py"` | **Ran 206 tests in 10.338s … OK (skipped=99)** | **0** | `runs/full_suite_py3_phase3_final.log` |
+| Sprite `fierce-amber-dragon` (Python 3.14.8) | `.venv/bin/python -m unittest discover -s tests -p "test_*.py"` | **Ran 305 tests in 27.814s … OK** | **0** | §2.14 |
+| Volume + adversarial harness | `./.venv/Scripts/python.exe volume_test.py --out-dir runs` | **1000/1000 PASS, 0 failed** — 2026-12-29T02:47:43Z, seed 20261228 — R 300, M 110, K 120, S 130, A 160, I 120, P 60 | **0** | `runs/volume_test_phase3_final.log`, `runs/volume_test_20261229T024743Z.{json,csv}` |
+
+The 99 skipped tests on plain `py -3` are the FastAPI-dependent web classes:
+`test_core_web.py` 25 + `test_feedback_web.py` 38 + `test_submission_fixes.py`
+web class 22 + `test_phase3.py` web class 14 = 99. The 305-test count is
+280 + 25 new tests (206 = 195 + 11 pure unit tests on plain `py -3`).
+
+What the 25 new tests cover (test names in `tests/test_phase3.py`):
+
+| fix | tests |
+| - | - |
+| 1. Concurrent total-quantity drafts | `test_concurrent_send_request_on_two_connections_allows_one_pending_total` (two connections, `threading.Barrier(2)` on `store.send_request` for the same BOQ line → one succeeds, the other `ConflictError` "already waiting for the client's decision on BOQ line 1"; 1 link, 1 sent), `test_send_refreshes_stale_quote_and_keeps_draft` (send after the line was already approved for 2 extras → `QuoteChangedError` old 1,000,000 kobo → new 0, draft `IN_SCOPE`, 0 links, extras unchanged), `test_claim_link_recomputes_and_refuses_stale_approval` (forced duplicate sent link → `claim_link` raises `LinkStale`, fresh `IN_SCOPE`, draft, second link unused, extras charged once); `test_two_total_ten_drafts_never_bill_twice` (two total-10 drafts with BOQ 8: first sent; second send → **409 Send refused**; approve → extras NGN 10,000.00; stale send → **409 Price changed** "was NGN 10,000.00, now NGN 0.00", draft refreshed to `IN_SCOPE` NGN 0.00, never sent; later total-12 → excess 2 = NGN 20,000.00; dashboard 2,825,250.00 → 2,835,250.00; approved ids [1st, 3rd]; fresh total-12 afterwards → `IN_SCOPE` covered 12), `test_near_simultaneous_sends_of_two_total_drafts_create_only_one_link` (two logged-in clients, `threading.Barrier(2)` → [200, 409], 1 link, 1 sent), `test_near_simultaneous_approvals_of_legacy_total_links_charge_once` (two legacy links for the same line approved concurrently → [200, 409]; loser page "The amount changed while this link was waiting" "Nothing was approved and nothing was charged" "not priced", row back to draft `IN_SCOPE` 0, evidence 1; loser link GET/POST **410** "Link cancelled"), `test_approval_refused_when_price_changed_while_link_waited`, `test_rejection_is_never_re_priced`, `test_resend_rechecks_quote_and_returns_stale_request_to_draft` (clock +30 min → **409 Price changed**, earlier link cancelled, no new link, old token GET/POST **410**, second resend **409 Resend refused**), `test_reject_and_expiry_free_the_pending_total_slot` (after reject/expiry at +73 h a new total request can be sent and approved; extras NGN 10,000.00, evidence 2), `test_edit_pick_resend_send_after_approval_are_refused_and_totals_unchanged` |
+| 2. Gateway error sanitizing | `test_sanitize_text_masks_url_conn_id_and_provider_body`, `test_sanitize_text_masks_ip_and_internal_hosts`, `test_sanitize_text_masks_secrets_and_trailing_json_body`, `test_sanitize_text_is_idempotent_bounded_and_safe_for_empty`, `test_gateway_error_always_sanitizes_its_message`, `test_gateway_errors_and_search_fallback_are_sanitized_in_pages_and_db` (502 on `/try` and builder upload masked, no row saved; Pinecone failure → keyword fallback stored masked `[gateway]`/`[address]`; Box failure stored masked "evidence upload error … HTTP 502 … [gateway]"; planted raw URL in DB masked on the card) |
+| 3. Removal phrases | `test_removal_phrases_in_action_are_unsure_never_priced` (4 phrases × 2 items in the action → `UNSURE`, amount/unit rate none, not sendable, reason "remove, return or change" + "in the action"), `test_removal_phrases_in_transcript_are_unsure_never_priced` (same 4 phrases in the transcript → `UNSURE`, reason "in the transcript"), `test_normal_addition_is_still_priced` (positive control: "add cement" still `MORE_OF_ITEM` 5 × 8,500.00), `test_removal_phrases_are_unsure_and_never_charged_in_web_flow` (4 phrases × 3 variants through the web app: card "The note is not clear enough to price safely", "Not sendable", send **409**, 0 links/evidence, dashboard extras 0.00) |
+| 4. `/try` sample + previews | `test_try_sample_button_runs_sample_audio_with_client_and_receipt_preview` (sample form button, RIFF/WAVE sample bytes transcribed, `MORE_OF_ITEM`, NGN 270,000.00, no internal codes or raw timestamps, client-card preview "Sample Builders Ltd (demo)", disabled Approve/Reject, receipt preview "Decided by: Sample Client (made-up)", "just now (demo preview only …)", top-3 keyword suggestions, no DB rows, no cookies, temp dir empty), `test_try_requires_file_or_sample_and_reports_missing_sample` (**400** no file/sample; missing sample file → **503**) |
+| 5. Client audio sharing | `test_client_audio_sharing_is_off_by_default_and_on_only_when_chosen` (checkbox on send form off by default; off: sent card off, client page has no "Voice note" text, `/audio` **404**, row `audio_share=0`; on via `share_audio=1`: player shown, `/audio` 200 returns the audio, row 1, resend keeps flag, new link audio 200, old off-link audio 404) |
+| 6. CSRF | `test_builder_posts_require_matching_csrf_token` (cookie ≥ 20 chars, hidden input on builder page and card; raw POST and raw multipart without / with wrong / with another session's token → **403**, nothing changed or written; all 8 builder POST routes refused: `/company`, `/boq/confirm`, `/edit`, `/pick`, `/price`, `/send`, `/resend`, `/retry-evidence`; raw logout 403 keeps the session; cleared `oga_csrf` cookie → 403 "missing or expired"; helper posts with the token still work; anonymous raw POSTs 401) |
+
+Errata: an earlier local full-suite run on the Phase 3 code before the
+sample-clip fix gave **305/305 OK** (291.794 s, exit 0; log
+`runs/full_suite_venv_phase3_prefix.log`), plain `py -3` **206 OK, 99
+skipped** (11.196 s, exit 0; log `runs/full_suite_py3_phase3_prefix.log`) and
+`volume_test.py` **1000/1000 PASS** at 2026-12-29T02:25:49Z (exit 0; log
+`runs/volume_test_phase3_prefix.log`; artifacts
+`volume_test_20261229T022549Z.{json,csv}`, hashes in §6). After that, only the
+`/try` sample copy sentence in `app.py` and `static/sample-voice.wav` changed
+(plus `tests/test_phase3.py` fixtures and the E2E check); the final-code
+reruns above supersede those numbers and are the ones cited in the README.
+
+### 3.8 Security / private-file scan (financial-correctness + judge-demo build) — 2026-12-29, Offline
+
+Scope: the 19 changed/new commit-eligible files (`.gitignore`, `README.md`,
+`app.py`, `boq_search.py`, `box_check.py`, `evidence.py`, `gateway.py`,
+`rules.py`, `store.py`, `static/sample-voice.wav`, `tools/make_audio.ps1`,
+`tests/test_boq_search.py`, `tests/test_core_web.py`,
+`tests/test_feedback_web.py`, `tests/test_phase3.py`,
+`tests/test_pinecone_search.py`, `tests/test_submission_fixes.py`,
+`volume_test.py`, `docs/proofs.md`), plus `git status` and
+`git check-ignore`. Checked for: passcode values, gateway/connector URLs and
+connection ids, API key shapes (`sk-`, `AIza`, `gsk_`, `pcsk_`, `Bearer`),
+PEM blocks, real approval tokens, `.env`/SQLite/real-audio files. Result:
+**clean** — the only matches are made-up fixtures inside `tests/test_phase3.py`
+(`Bearer sk-live-abcdef123456 api_key=supersecret`, `conn_secret9`,
+`gw.example`, `https://gw.example/connectors/conn_secret9/listen`), test-only
+passcode strings, and the public app URL. `git check-ignore` confirms
+`static/sample-voice.wav` is un-ignored by `!static/sample-voice.wav` (189,622
+bytes → 224,016 bytes after the fix; RIFF/WAVE) while `runs/`,
+`tests/audio-real/` and the other `*.wav` stay ignored. No live output
+(attempt logs, Sprite logs) contains a gateway URL, `conn_` id, approval
+token or passcode (re-checked with a regex scan: 0 matches in
+`runs/e2e_submission_p3.log`).
+
 ---
 
 ## 4. Exit codes
@@ -904,6 +1132,18 @@ no cookie, no DB rows, temp files removed. Its sanitized output is in
 returned a transient 502 on the first voice upload and its output was not
 retained (see §2.13).
 
+For the financial-correctness + judge-demo build the same
+`runs/e2e_submission.py` was extended to **83 checks** (sanitized pattern
+unchanged) and dry-run against the local stub server
+(`runs/_e2e_submission_stub.py`, regenerated from the script with local
+Windows paths, fake voice/evidence, keyword search) — 83/83 before the live
+runs. It was then run three times on the Sprite (§2.15): live voice calls
+were `case01.m4a` (request 1), `case05.m4a` (request 2), `case01.m4a` again
+(request 3), `case05.m4a` once on `/try` upload, and the built-in sample clip
+on `/try`; two Box uploads. Sanitized outputs:
+`runs/e2e_submission_p3.log` (clean attempt 3),
+`runs/e2e_submission_p3_attempt1.log`, `runs/e2e_submission_p3_attempt2.log`.
+
 ---
 
 ## 6. Artifact hashes (SHA-256, `runs/` is git-ignored)
@@ -936,6 +1176,20 @@ retained (see §2.13).
 | `full_suite_venv_submission_final.log` | `4beb454265f1bd3916165b8cdbad561a486fbc27a5aeb68295c3e2115b6f2d15` |
 | `full_suite_py3_submission_final.log` | `0fe2d6c48c08eecfe06f54259717fddaa5c4851deb6b939602803368286cb035` |
 | `e2e_submission.log` | `4d59bd9d4fdabfaa1ef588f0c435971f919f835a510a68069c75cb191a0ea109` |
+| `e2e_submission_p3.log` | `59d07ac81deb3bbfbd2ad54500e103000f7a96cc99e694a4575bc57070d90d5c` |
+| `e2e_submission_p3_attempt1.log` | `6dd9a69101dd129bec17d3d911636020fb052966e1621a1462e148b24c6798fb` |
+| `e2e_submission_p3_attempt2.log` | `fe027651100a6cd447a1faee6455971cba546effc81aaf09baa804c2a4c60dd7` |
+| `volume_test_20261229T022549Z.json` | `43320ad80be243f890941422dcb8b42a45173d6dc4f223260c52115f4a8ce2b8` |
+| `volume_test_20261229T022549Z.csv` | `a9b6b7c2d45288f347561728e0d5318e63304b9bed4995b099b8d95d3f9cb1d9` |
+| `volume_test_20261229T024743Z.json` | `2c6baf3ab6579060e856fd571bbd03012696dc2a34457a7ce00510ac6973136d` |
+| `volume_test_20261229T024743Z.csv` | `a9b6b7c2d45288f347561728e0d5318e63304b9bed4995b099b8d95d3f9cb1d9` |
+| `volume_test_phase3_prefix.log` | `5c73937e44ed75f818686aeb0e23c95edf9b7dee3021508e853e546f50a932e0` |
+| `volume_test_phase3_final.log` | `08536572922055b77207b5afdf9e9615bfae56528eb863eef2fb9bc49fa97dd4` |
+| `full_suite_venv_phase3_prefix.log` | `a75a2b38f1b4c7f432087dc80a4760a35eb1013a8fc2c9587e06d3aec012c037` |
+| `full_suite_venv_phase3_final.log` | `20223699a4123b7dc58015eaa0f569f0d50452064cee17dee23063fd6c16df40` |
+| `full_suite_py3_phase3_prefix.log` | `7afbbc25fe6dfd26c00f8c9e898b77c5980495e8ed4585f8cb628ce524bc499a` |
+| `full_suite_py3_phase3_final.log` | `bc6297f0c1095734295b9917e58997d1558eb7a3fa3fa59bf14c41ee26506054` |
+| `phase3_module_recheck.log` | `57396474566e7720842b1550a8b86c462bb318a30376be723f6a8969240aa206` |
 
 The two `*_error.json` artifacts from the 2026-12-26 HTTP 404 attempts are also
 in `runs/` but contain the connector gateway URL, so they are intentionally not

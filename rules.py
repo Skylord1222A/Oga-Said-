@@ -66,14 +66,14 @@ _CHANGE_PREFIXES = (
     "remov", "delet", "chang", "replac", "swap", "reduc", "cancel", "deduct",
     "amend", "modif", "revert", "correct", "credit", "refund", "omit", "omiss",
     "subtract", "substitut", "switch", "drop", "alter", "decreas", "revers",
-    "comot", "minus",
+    "comot", "minus", "less", "forget",
 )
 _CHANGE_PHRASES = (
     ("take", "out"), ("take", "off"), ("instead", "of"), ("no", "longer"),
     ("no", "need"), ("not", "need"), ("no", "dey"), ("waka", "comot"),
     ("do", "not"), ("don", "t"), ("never", "add"), ("not", "add"), ("stop", "add"),
     ("stop", "adding"), ("send", "back"), ("take", "back"), ("bring", "back"),
-    ("give", "back"),
+    ("give", "back"), ("no", "add"), ("no", "buy"), ("no", "put"),
 )
 # Transcript-side removal/return wording is deliberately narrower than the
 # action-side check: transcripts are free text (and can carry SQL-ish data
@@ -82,10 +82,11 @@ _TRANSCRIPT_CHANGE_PHRASES = (
     ("no", "need"), ("not", "need"), ("no", "longer"), ("no", "dey"),
     ("do", "not"), ("don", "t"), ("never", "add"), ("not", "add"), ("stop", "add"),
     ("stop", "adding"), ("send", "back"), ("take", "back"), ("bring", "back"),
-    ("give", "back"), ("waka", "comot"),
+    ("give", "back"), ("waka", "comot"), ("no", "add"), ("no", "buy"), ("no", "put"),
 )
 _TRANSCRIPT_CHANGE_PREFIXES = (
     "comot", "remove", "remov", "deduct", "cancel", "subtract", "reduc", "minus",
+    "less", "forget",
 )
 # Nigerian Pidgin add wording: only used to resolve an "unknown" quantity_type
 # when the action clearly says "let us add ...". Builder review stays mandatory.

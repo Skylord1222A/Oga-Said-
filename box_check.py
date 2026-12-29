@@ -57,15 +57,15 @@ def prove_folder(box_gw, folder_id):
     status, raw = gateway.http_request("GET", url, headers={"Accept": "application/json"})
     try:
         payload = json.loads(raw.decode("utf-8"))
-    except ValueError as exc:
+    except ValueError:
         raise gateway.GatewayError(
             status,
-            "Box folder response is not JSON (%s): %s" % (exc, raw.decode("utf-8", "replace")[:400]),
+            "Box folder response is not JSON",
         ) from None
     if not isinstance(payload, dict) or payload.get("type") != "folder":
         raise gateway.GatewayError(
             status,
-            "Box answered but %s is not a folder: %s" % (folder_id, json.dumps(payload)[:400]),
+            "Box answered but folder id %s is not a folder" % folder_id,
         )
     entries = ((payload.get("path_collection") or {}).get("entries") or [])
     names = [

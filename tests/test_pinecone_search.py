@@ -126,7 +126,7 @@ class PineconeSearchTests(unittest.TestCase):
             with self.assertRaises(gateway.GatewayError) as caught:
                 pinecone_search.search_boq("cement")
         self.assertEqual(caught.exception.status, 401)
-        self.assertIn("${PINECONE_GW}", caught.exception.message)
+        self.assertIn("[gateway]", caught.exception.message)
         self.assertNotIn(BASE, caught.exception.message)
 
     def test_malformed_responses_are_gateway_errors(self):

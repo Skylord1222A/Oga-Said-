@@ -132,11 +132,14 @@ def upload_evidence_pack(request_row, decision_info, audio_path):
 
     try:
         audio_bytes = Path(audio_path).read_bytes()
-    except OSError as exc:
+    except OSError:
         return {"status": "failed", "file_id": None, "name": None,
-                "error": "cannot read audio file: %s" % exc}
-
-    zip_name, zip_bytes, _manifest = build_evidence_zip(request_row, audio_bytes, decision_info)
+                "error": "cannot read audio file (missing or unreadable)"}
+    try:
+        zip_name, zip_bytes, _manifest = build_evidence_zip(request_row, audio_bytes, decision_info)
+    except Exception:
+        return {"status": "failed", "file_id": None, "name": None,
+                "error": "could not build the evidence zip"}
     if len(zip_bytes) > MAX_EVIDENCE_ZIP_BYTES:
         return {"status": "failed", "file_id": None, "name": zip_name,
                 "error": "evidence zip is too large for the Box connector"}
@@ -152,7 +155,8 @@ def upload_evidence_pack(request_row, decision_info, audio_path):
             "POST", upload_url, body=body, headers={"Content-Type": content_type, "Accept": "application/json"}
         )
     except gateway.GatewayError as exc:
-        return {"status": "failed", "file_id": None, "name": zip_name, "error": exc.message}
+        return {"status": "failed", "file_id": None, "name": zip_name,
+                "error": gateway.sanitize_text(exc.message)}
 
     text = raw.decode("utf-8", "replace")
     try:
@@ -160,7 +164,7 @@ def upload_evidence_pack(request_row, decision_info, audio_path):
         file_id = str(parsed["entries"][0]["id"])
     except (ValueError, KeyError, IndexError, TypeError):
         return {"status": "failed", "file_id": None, "name": zip_name,
-                "error": "unexpected Box response: %s" % text[:300]}
+                "error": "unexpected Box response from the upload gateway"}
     if 200 <= status < 300:
         return {"status": "uploaded", "file_id": file_id, "name": zip_name, "error": None,
                 "folder_path": proven_path}

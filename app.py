@@ -36,12 +36,14 @@ from money import MoneyError, format_kobo, parse_naira_to_kobo, parse_qty, qty_t
 
 PROJECT_ROOT = Path(__file__).resolve().parent
 SESSION_COOKIE = "oga_session"
+CSRF_COOKIE = "oga_csrf"
 MAX_CSV_BYTES = boq.MAX_BOQ_CSV_BYTES
 MAX_XLSX_BYTES = boq.MAX_BOQ_XLSX_BYTES
 MAX_AUDIO_BYTES = 20 * 1024 * 1024
 PENDING_TTL_MINUTES = 30
 PENDING_KEEP_MINUTES = 60
 RECORDER_JS = PROJECT_ROOT / "static" / "recorder.js"
+SAMPLE_VOICE_PATH = PROJECT_ROOT / "static" / "sample-voice.wav"
 
 CSP = (
     "default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; media-src 'self' blob:; "
@@ -66,6 +68,7 @@ CSS = (
     "input,select{padding:.45rem;min-height:44px;font-size:1rem;box-sizing:border-box;max-width:100%}"
     ".share{display:inline-block;background:#25D366;color:#0b3d1f;padding:.6rem 1rem;border-radius:6px;font-weight:700;text-decoration:none}"
     ".recorder{margin:.4rem 0}"
+    "pre{white-space:pre-wrap;background:#f7f7f7;padding:.6rem;border:1px solid #ddd;border-radius:4px;font-size:.9rem}"
     "@media (max-width:600px){body{margin:.75rem auto;padding:0 .6rem}table{display:block;overflow-x:auto}"
     "th{width:auto}button{width:100%;margin:.3rem 0}input,select{width:100%}.share{display:block;text-align:center}}"
 )
@@ -218,6 +221,19 @@ def _plain_decision(decision) -> str:
     return "Check the details below."
 
 
+_DECISION_PLAIN = {
+    rules.MORE_OF_ITEM: "Extra work on an item already in the contract - priced at the contract rate",
+    rules.NEW_ITEM: "New item not in the contract - the builder would set a custom unit rate first",
+    rules.IN_SCOPE: "Already covered by the contract quantity - nothing for the client to approve",
+    rules.UNSURE: "Not clear enough to price safely - the builder would check it",
+}
+_QTYPE_PLAIN = {
+    "additional": "Extra (on top of the contract)",
+    "total": "Full total (not extra)",
+    "unknown": "Not clear",
+}
+
+
 def _fee_text(fee_kobo) -> str:
     if isinstance(fee_kobo, int) and not isinstance(fee_kobo, bool) and fee_kobo > 0:
         return format_kobo(fee_kobo)
@@ -316,11 +332,14 @@ def approval_page_body(link, token) -> str:
         ("Link sent at", link.get("link_created_at")),
         ("Link expires", link.get("link_expires_at")),
     ])
-    audio = (
-        "<p><strong>Voice note (optional):</strong> <audio controls preload='none' "
-        "src='/approve/%s/audio'></audio></p>"
-        "<p class='muted'>Listen to the voice note if you want to hear the request yourself.</p>" % esc(token)
-    )
+    audio = ""
+    if link.get("audio_share"):
+        audio = (
+            "<p><strong>Voice note (optional):</strong> <audio controls preload='none' "
+            "src='/approve/%s/audio'></audio></p>"
+            "<p class='muted'>Listen to the voice note if you want to hear the request yourself. "
+            "The written transcript is not shown.</p>" % esc(token)
+        )
     return (
         "%s<h2>Approve extra work? Request #%d</h2>"
         "<p>Please check the work and amount below, then enter your name and choose "
@@ -412,15 +431,17 @@ def create_app(settings=None, **overrides):
                 now = settings.clock()
                 if store.session_valid(conn, token, now):
                     store.touch_session(conn, token, now)
-                    response.set_cookie(
-                        SESSION_COOKIE,
-                        token,
+                    cookie_kwargs = dict(
                         max_age=store.SESSION_TTL_HOURS * 3600,
                         httponly=True,
                         samesite="lax",
                         path="/",
                         secure=cookie_secure(request),
                     )
+                    response.set_cookie(SESSION_COOKIE, token, **cookie_kwargs)
+                    csrf_cookie = request.cookies.get(CSRF_COOKIE) or ""
+                    if csrf_cookie and store.session_csrf_valid(conn, token, csrf_cookie):
+                        response.set_cookie(CSRF_COOKIE, csrf_cookie, **cookie_kwargs)
             finally:
                 conn.close()
         return response
@@ -441,6 +462,78 @@ def create_app(settings=None, **overrides):
         if is_post:
             return page("Login required", "<p class='error'>Login required.</p>", status_code=401)
         return RedirectResponse("/builder/login", status_code=303)
+
+    def csrf_input(request: Request) -> str:
+        csrf_cookie = request.cookies.get(CSRF_COOKIE) or ""
+        if not csrf_cookie:
+            return ""
+        return "<input type='hidden' name='csrf_token' value='%s'>" % esc(csrf_cookie)
+
+    def guard_post(request: Request, csrf_token: str = ""):
+        """Builder POST guard: login first (401), then the CSRF form token (403).
+
+        The hidden form token must match both the oga_csrf cookie and the hash
+        bound to this session in the database (double submit + synchronizer).
+        """
+        token = request.cookies.get(SESSION_COOKIE)
+        if not token:
+            return page("Login required", "<p class='error'>Login required.</p>", status_code=401)
+        csrf_cookie = request.cookies.get(CSRF_COOKIE) or ""
+        candidate = (csrf_token or "").strip()
+        conn = db()
+        try:
+            session_ok = store.session_valid(conn, token, settings.clock())
+            cookie_ok = session_ok and store.session_csrf_valid(conn, token, csrf_cookie)
+        finally:
+            conn.close()
+        if not session_ok:
+            return page("Login required", "<p class='error'>Login required.</p>", status_code=401)
+        if not cookie_ok:
+            return page(
+                "Security check failed",
+                "<p class='error'>Security check failed: your form security token is missing or expired. "
+                "Nothing was changed. Log in again, then reload the page.</p>"
+                "<p><a href='/builder/login'>Log in again</a></p>",
+                status_code=403,
+            )
+        if not candidate or not hmac.compare_digest(candidate, csrf_cookie):
+            return page(
+                "Security check failed",
+                "<p class='error'>Security check failed: the form security token is missing or wrong. "
+                "Nothing was changed. Go back, reload the page and try again.</p>",
+                status_code=403,
+            )
+        return None
+
+    def recompute_decision(conn, req):
+        """Re-run the code rules against the current approved extras.
+
+        Called by store.send_request / resend_link / claim_link inside their
+        own IMMEDIATE transaction, so the approved extras read here cannot
+        change before the write commits.
+        """
+        try:
+            extraction = json.loads(req.get("extraction_json") or "{}")
+        except ValueError:
+            extraction = {}
+        if not isinstance(extraction, dict):
+            extraction = {}
+        project_id = req.get("project_id")
+        boq_lines = store.list_boq(conn, project_id)
+        forced = None
+        line_no = req.get("matched_line_no")
+        if line_no is not None:
+            try:
+                forced = next((line for line in boq_lines if int(line["line_no"]) == int(line_no)), None)
+            except (TypeError, ValueError):
+                forced = None
+        return rules.decide(
+            extraction,
+            boq_lines,
+            transcript=req.get("transcript") or "",
+            approved_extras=store.approved_extras_by_line(conn, project_id),
+            forced_line=forced,
+        )
 
     # builder auth --------------------------------------------------------
 
@@ -487,19 +580,19 @@ def create_app(settings=None, **overrides):
         login_limiter.clear(ip)
         conn = db()
         try:
-            token = store.create_session(conn, settings.clock())
+            token, csrf_token = store.create_session_with_csrf(conn, settings.clock())
         finally:
             conn.close()
         response = RedirectResponse("/builder", status_code=303)
-        response.set_cookie(
-            SESSION_COOKIE,
-            token,
+        cookie_kwargs = dict(
             max_age=store.SESSION_TTL_HOURS * 3600,
             httponly=True,
             samesite="lax",
             path="/",
             secure=cookie_secure(request),
         )
+        response.set_cookie(SESSION_COOKIE, token, **cookie_kwargs)
+        response.set_cookie(CSRF_COOKIE, csrf_token, **cookie_kwargs)
         return response
 
     @app.get("/static/recorder.js")
@@ -511,8 +604,8 @@ def create_app(settings=None, **overrides):
         return Response(source, media_type="application/javascript")
 
     @app.post("/builder/logout")
-    def logout(request: Request):
-        refused = guard(request, is_post=True)
+    def logout(request: Request, csrf_token: str = Form("")):
+        refused = guard_post(request, csrf_token)
         if refused is not None:
             return refused
         token = request.cookies.get(SESSION_COOKIE)
@@ -523,6 +616,7 @@ def create_app(settings=None, **overrides):
             conn.close()
         response = RedirectResponse("/builder/login", status_code=303)
         response.delete_cookie(SESSION_COOKIE, path="/")
+        response.delete_cookie(CSRF_COOKIE, path="/")
         return response
 
     # builder pages -------------------------------------------------------
@@ -543,22 +637,24 @@ def create_app(settings=None, **overrides):
             % (esc(p["id"]), esc(p["name"]), esc(p["id"]), counts[p["id"]][0], counts[p["id"]][1])
             for p in projects
         ) or "<li class='muted'>No projects yet.</li>"
+        csrf = csrf_input(request)
         body = (
             "<h2>Builder</h2>"
             "<h3>Projects</h3><ul>%s</ul>"
             "<h3>New project</h3>"
-            "<form method='post' action='/builder/projects'>"
+            "<form method='post' action='/builder/projects'>%s"
             "<label>Project name <input name='name' maxlength='80' required></label><br>"
             "<label>Company name (shown on approval page and receipts) "
             "<input name='company_name' maxlength='100'></label><br>"
             "<button type='submit' class='big'>Create project</button></form>"
-            "<form method='post' action='/builder/logout'><button type='submit'>Log out</button></form>"
-        ) % rows
+            "<form method='post' action='/builder/logout'>%s<button type='submit'>Log out</button></form>"
+        ) % (rows, csrf, csrf)
         return page("Builder", body)
 
     @app.post("/builder/projects")
-    def create_project(request: Request, name: str = Form(""), company_name: str = Form("")):
-        refused = guard(request, is_post=True)
+    def create_project(request: Request, name: str = Form(""), company_name: str = Form(""),
+                       csrf_token: str = Form("")):
+        refused = guard_post(request, csrf_token)
         if refused is not None:
             return refused
         clean = " ".join((name or "").split())
@@ -575,8 +671,8 @@ def create_app(settings=None, **overrides):
         return RedirectResponse("/builder/projects/%s" % pid, status_code=303)
 
     @app.post("/builder/projects/{pid}/company")
-    def set_company(request: Request, pid: str, company_name: str = Form("")):
-        refused = guard(request, is_post=True)
+    def set_company(request: Request, pid: str, company_name: str = Form(""), csrf_token: str = Form("")):
+        refused = guard_post(request, csrf_token)
         if refused is not None:
             return refused
         conn = db()
@@ -611,13 +707,14 @@ def create_app(settings=None, **overrides):
             totals = store.project_totals(conn, pid)
         finally:
             conn.close()
+        csrf = csrf_input(request)
         parts = [
             "<h2>Project: %s</h2><p class='muted'>Project id: %s</p>" % (esc(project["name"]), esc(pid)),
-            "<form method='post' action='/builder/projects/%s/company'>"
+            "<form method='post' action='/builder/projects/%s/company'>%s"
             "<label>Company name (shown on approval page and receipts) "
             "<input name='company_name' maxlength='100' value='%s'></label> "
             "<button type='submit'>Save company name</button></form>"
-            % (esc(pid), esc(project.get("company_name") or "")),
+            % (esc(pid), csrf, esc(project.get("company_name") or "")),
         ]
         if lines:
             parts.append("<h3>BOQ (contracted, priced)</h3>%s" % boq_table(lines))
@@ -636,15 +733,15 @@ def create_app(settings=None, **overrides):
         else:
             parts.append(
                 "<h3>Import BOQ CSV or Excel</h3>"
-                "<form method='post' action='/builder/projects/%s/boq' enctype='multipart/form-data'>"
+                "<form method='post' action='/builder/projects/%s/boq' enctype='multipart/form-data'>%s"
                 "<input type='file' name='file' accept='.csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' required> "
                 "<button type='submit' class='big'>Preview BOQ</button></form>"
                 "<p class='muted'>Accept .csv and .xlsx. First row header: line_no,description,unit,qty,rate_ngn. "
-                "You will see a preview before anything is saved.</p>" % esc(pid)
+                "You will see a preview before anything is saved.</p>" % (esc(pid), csrf)
             )
         parts.append(
             "<h3>New voice note</h3>"
-            "<div class='card'><form id='voice-form' method='post' action='/builder/projects/%s/requests' enctype='multipart/form-data'>"
+            "<div class='card'><form id='voice-form' method='post' action='/builder/projects/%s/requests' enctype='multipart/form-data'>%s"
             "<div class='recorder'>"
             "<button type='button' id='rec-btn' class='big'>Hold to record</button> "
             "<span id='rec-status' class='muted'>Hold the button and speak, or upload a file below.</span><br>"
@@ -654,7 +751,7 @@ def create_app(settings=None, **overrides):
             "<input type='file' name='audio' id='audio-file' accept='audio/*' required></label><br>"
             "<button type='submit' class='big'>Upload voice note</button>"
             "</form></div>"
-            "<script src=\"/static/recorder.js\" defer></script>" % esc(pid)
+            "<script src=\"/static/recorder.js\" defer></script>" % (esc(pid), csrf)
         )
         if requests:
             items = "".join(
@@ -693,8 +790,8 @@ def create_app(settings=None, **overrides):
             pass  # best effort: keyword fallback still answers searches
 
     @app.post("/builder/projects/{pid}/boq")
-    def import_boq(request: Request, pid: str, file: UploadFile = File(...)):
-        refused = guard(request, is_post=True)
+    def import_boq(request: Request, pid: str, file: UploadFile = File(...), csrf_token: str = Form("")):
+        refused = guard_post(request, csrf_token)
         if refused is not None:
             return refused
         filename = os.path.basename(file.filename or "")
@@ -744,7 +841,7 @@ def create_app(settings=None, **overrides):
             "<p class='error'>Nothing has been saved yet.</p>"
             "%s"
             "<form method='post' action='/builder/projects/%s/boq/confirm'>"
-            "<input type='hidden' name='pending' value='%s'>"
+            "%s<input type='hidden' name='pending' value='%s'>"
             "<button type='submit' class='big'>Confirm import</button></form>"
             "<p class='muted'>If anything is wrong, cancel and upload a corrected file. "
             "This preview expires in %d minutes.</p>"
@@ -756,6 +853,7 @@ def create_app(settings=None, **overrides):
             esc(format_kobo(total_kobo)),
             boq_table(lines),
             esc(pid),
+            csrf_input(request),
             esc(token),
             PENDING_TTL_MINUTES,
             esc(pid),
@@ -763,8 +861,8 @@ def create_app(settings=None, **overrides):
         return page("BOQ preview", body, status_code=200)
 
     @app.post("/builder/projects/{pid}/boq/confirm")
-    def confirm_boq(request: Request, pid: str, pending: str = Form("")):
-        refused = guard(request, is_post=True)
+    def confirm_boq(request: Request, pid: str, pending: str = Form(""), csrf_token: str = Form("")):
+        refused = guard_post(request, csrf_token)
         if refused is not None:
             return refused
         session_token = request.cookies.get(SESSION_COOKIE)
@@ -817,8 +915,8 @@ def create_app(settings=None, **overrides):
     # voice note -> review card -------------------------------------------
 
     @app.post("/builder/projects/{pid}/requests")
-    def create_request(request: Request, pid: str, audio: UploadFile = File(...)):
-        refused = guard(request, is_post=True)
+    def create_request(request: Request, pid: str, audio: UploadFile = File(...), csrf_token: str = Form("")):
+        refused = guard_post(request, csrf_token)
         if refused is not None:
             return refused
         conn = db()
@@ -894,7 +992,8 @@ def create_app(settings=None, **overrides):
             search_engine = "pinecone" if search_result.get("engine") == "pinecone" else "keyword"
             search_fallback = search_result.get("fallback_reason")
             if search_fallback is not None:
-                search_fallback = str(search_fallback)
+                # sanitized again here: no gateway URL / internal address / provider body in DB or page
+                search_fallback = gateway.sanitize_text(str(search_fallback), limit=300) or None
             decision = rules.decide(
                 extraction,
                 boq_lines,
@@ -938,6 +1037,9 @@ def create_app(settings=None, **overrides):
         notes = json.loads(req["notes_json"] or "[]")
         search_engine = req.get("search_engine") or "keyword"
         search_fallback = req.get("search_fallback")
+        if search_fallback:
+            search_fallback = gateway.sanitize_text(search_fallback, limit=300) or None
+        csrf = csrf_input(request)
 
         parts = [
             "<h2>Review card &mdash; request #%d</h2>" % req["id"],
@@ -975,10 +1077,10 @@ def create_app(settings=None, **overrides):
                 if not isinstance(line_no, int) or isinstance(line_no, bool):
                     return "<td></td>"
                 return (
-                    "<td><form method='post' action='/builder/projects/%s/requests/%d/pick'>"
+                    "<td><form method='post' action='/builder/projects/%s/requests/%d/pick'>%s"
                     "<input type='hidden' name='line_no' value='%d'>"
                     "<button type='submit'>Use this line</button></form></td>"
-                    % (esc(pid), req["id"], line_no)
+                    % (esc(pid), req["id"], csrf, line_no)
                 )
 
             km_rows = "".join(
@@ -1041,7 +1143,7 @@ def create_app(settings=None, **overrides):
                     "<h4>Custom item &mdash; set a rate</h4>"
                     "<p>No BOQ line matched this item. Set a custom unit rate for %s %s; "
                     "add an optional rework/chasing fee if you had to chase or redo the work.</p>"
-                    "<form method='post' action='/builder/projects/%s/requests/%d/price'>"
+                    "<form method='post' action='/builder/projects/%s/requests/%d/price'>%s"
                     "<label>Custom unit rate (NGN) <input name='unit_rate_ngn' inputmode='decimal' required></label><br>"
                     "<label>Rework/chasing fee (NGN, optional) <input name='rework_fee_ngn' inputmode='decimal'></label><br>"
                     "<button type='submit' class='big'>Set price</button></form>"
@@ -1050,13 +1152,17 @@ def create_app(settings=None, **overrides):
                         esc(extraction.get("unit") or "units"),
                         esc(pid),
                         req["id"],
+                        csrf,
                     )
                 )
             if req["sendable"] and req["amount_kobo"] is not None:
                 actions.append(
-                    "<form method='post' action='/builder/projects/%s/requests/%d/send'>"
+                    "<form method='post' action='/builder/projects/%s/requests/%d/send'>%s"
+                    "<label><input type='checkbox' name='share_audio' value='1'> "
+                    "Let the client hear the voice note (optional)</label><br>"
+                    "<p class='muted'>Voice note sharing is off by default. The written transcript is never shown to the client.</p>"
                     "<button type='submit' class='big'>Send to client for approval</button></form>"
-                    % (esc(pid), req["id"])
+                    % (esc(pid), req["id"], csrf)
                 )
             else:
                 if req["decision"] == "NEW_ITEM" and req["amount_kobo"] is None:
@@ -1086,7 +1192,7 @@ def create_app(settings=None, **overrides):
                 )
 
             edit_form = (
-                "<form method='post' action='/builder/projects/%s/requests/%d/edit'>" % (esc(pid), req["id"])
+                "<form method='post' action='/builder/projects/%s/requests/%d/edit'>%s" % (esc(pid), req["id"], csrf)
                 + _field("Item / work (plain words)", "item", extraction.get("item"), " maxlength='200'")
                 + _field("Quantity (number)", "quantity", extraction.get("quantity"), " inputmode='decimal' maxlength='30'")
                 + "<label>Quantity is <select name='quantity_type'>%s</select></label><br>" % qtype_options
@@ -1103,15 +1209,17 @@ def create_app(settings=None, **overrides):
             )
             parts.append("<div class='card'><h3>Check or edit the details</h3>%s</div>" % edit_form)
         elif req["status"] == "sent":
+            share_state = "on (the client can play the voice note)" if req.get("audio_share") else "off (the client does not get the voice note)"
             parts.append(
                 "<div class='card'><h3>Waiting for client</h3>"
                 "<p>Approval link sent; expires %s. Opening the link never approves; "
                 "the client must press Approve or Reject.</p>"
-                "<form method='post' action='/builder/projects/%s/requests/%d/resend'>"
+                "<p>Voice note sharing: <strong>%s</strong>. Written transcript: never shown to the client.</p>"
+                "<form method='post' action='/builder/projects/%s/requests/%d/resend'>%s"
                 "<button type='submit' class='big'>Resend link (new link, old link stops working)</button></form>"
-                "<p class='muted'>Use this if the link expired or was lost. The request stays sent "
-                "and the client still has to Approve or Reject the new link.</p></div>"
-                % (esc(link["expires_at"] if link else "?"), esc(pid), req["id"])
+                "<p class='muted'>Use this if the link expired or was lost. The request stays sent, the voice note sharing "
+                "choice stays the same, and the client still has to Approve or Reject the new link.</p></div>"
+                % (esc(link["expires_at"] if link else "?"), esc(share_state), esc(pid), req["id"], csrf)
             )
         else:
             decided = "Decision: %s at %s." % (req["status"], link["decided_at"] if link else "?")
@@ -1119,21 +1227,23 @@ def create_app(settings=None, **overrides):
             if req["evidence_file_id"]:
                 ev += " (name %s, Box file id %s)" % (req["evidence_name"] or "?", req["evidence_file_id"])
             elif req["evidence_error"]:
-                ev += " (%s)" % req["evidence_error"]
+                ev += " (%s)" % gateway.sanitize_text(req["evidence_error"], limit=300)
+            share_state = "on" if req.get("audio_share") else "off"
             decider = ""
             if link and link.get("client_name"):
                 decider = "<p>Decided by: %s.</p>" % esc(link["client_name"])
             retry = ""
             if req["evidence_status"] != "uploaded":
                 retry = (
-                    "<form method='post' action='/builder/projects/%s/requests/%d/retry-evidence'>"
+                    "<form method='post' action='/builder/projects/%s/requests/%d/retry-evidence'>%s"
                     "<button type='submit' class='big'>Retry Box upload</button></form>"
                     "<p class='muted'>The decision is already recorded; retrying only re-uploads the evidence pack.</p>"
-                    % (esc(pid), req["id"])
+                    % (esc(pid), req["id"], csrf)
                 )
             parts.append(
-                "<div class='card'><h3>Client decision</h3><p>%s</p>%s<p>%s</p>%s</div>"
-                % (esc(decided), decider, esc(ev), retry)
+                "<div class='card'><h3>Client decision</h3><p>%s</p>%s<p>%s</p>"
+                "<p>Voice note sharing: <strong>%s</strong>.</p>%s</div>"
+                % (esc(decided), decider, esc(ev), share_state, retry)
             )
         parts.append("<p><a href='/builder/projects/%s'>Back to project</a></p>" % esc(pid))
         return page("Review card #%d" % req["id"], "".join(parts))
@@ -1151,8 +1261,9 @@ def create_app(settings=None, **overrides):
         action: str = Form(""),
         who_asked: str = Form(""),
         transcript: str = Form(""),
+        csrf_token: str = Form(""),
     ):
-        refused = guard(request, is_post=True)
+        refused = guard_post(request, csrf_token)
         if refused is not None:
             return refused
         conn = db()
@@ -1217,8 +1328,8 @@ def create_app(settings=None, **overrides):
         return RedirectResponse("/builder/projects/%s/requests/%d" % (pid, rid), status_code=303)
 
     @app.post("/builder/projects/{pid}/requests/{rid}/pick")
-    def pick_boq_line(request: Request, pid: str, rid: int, line_no: str = Form("")):
-        refused = guard(request, is_post=True)
+    def pick_boq_line(request: Request, pid: str, rid: int, line_no: str = Form(""), csrf_token: str = Form("")):
+        refused = guard_post(request, csrf_token)
         if refused is not None:
             return refused
         conn = db()
@@ -1285,8 +1396,9 @@ def create_app(settings=None, **overrides):
         rid: int,
         unit_rate_ngn: str = Form(""),
         rework_fee_ngn: str = Form(""),
+        csrf_token: str = Form(""),
     ):
-        refused = guard(request, is_post=True)
+        refused = guard_post(request, csrf_token)
         if refused is not None:
             return refused
         conn = db()
@@ -1346,11 +1458,45 @@ def create_app(settings=None, **overrides):
             % (esc(title), esc(link["expires_at"]), esc(note), esc(url), esc(url), esc(wa_url), esc(pid), rid)
         )
 
+    def _quote_changed_page(pid, rid, exc, *, resend=False):
+        fresh = exc.fresh or {}
+        old_amount = _amount_text(exc.old_amount_kobo)
+        new_amount = _amount_text(exc.new_amount_kobo) if exc.new_amount_kobo is not None else "not priced"
+        if resend:
+            lead = (
+                "The price changed against the approved extras: was %s, now %s. "
+                "The request went back to draft, its earlier link was cancelled and no new link was made. Nothing was charged."
+                % (old_amount, new_amount)
+            )
+        else:
+            lead = (
+                "The price changed against the approved extras: was %s, now %s. "
+                "Nothing was sent; the request stays unapproved and is kept as a draft with the updated figure."
+                % (old_amount, new_amount)
+            )
+        return page(
+            "Price changed",
+            "<p class='error'>%s</p>"
+            "<p>The draft now says: %s (amount %s). Reason: %s</p>"
+            "<p>Check the review card again and press Send if it is still correct.</p>"
+            "<p><a href='/builder/projects/%s/requests/%d'>Back to review card</a></p>"
+            % (
+                esc(lead),
+                esc(fresh.get("decision") or "not priced"),
+                esc(_amount_text(fresh.get("amount_kobo"))),
+                esc(fresh.get("reason") or ""),
+                esc(pid),
+                rid,
+            ),
+            status_code=409,
+        )
+
     @app.post("/builder/projects/{pid}/requests/{rid}/send")
-    def send_request(request: Request, pid: str, rid: int):
-        refused = guard(request, is_post=True)
+    def send_request(request: Request, pid: str, rid: int, share_audio: str = Form(""), csrf_token: str = Form("")):
+        refused = guard_post(request, csrf_token)
         if refused is not None:
             return refused
+        share = (share_audio or "").strip().lower() in ("1", "on", "yes", "true")
         conn = db()
         try:
             project = store.get_project(conn, pid)
@@ -1358,9 +1504,18 @@ def create_app(settings=None, **overrides):
             if project is None or req is None:
                 return page("Not found", "<p class='error'>Request not found in this project.</p>", status_code=404)
             try:
-                link = store.send_request(conn, pid, rid, settings.clock())
+                link = store.send_request(
+                    conn, pid, rid, settings.clock(), recompute=recompute_decision, share_audio=share
+                )
+            except store.QuoteChangedError as exc:
+                return _quote_changed_page(pid, rid, exc)
             except store.ConflictError as exc:
-                return page("Send refused", "<p class='error'>%s</p>" % esc(str(exc)), status_code=409)
+                return page(
+                    "Send refused",
+                    "<p class='error'>%s</p>"
+                    "<p><a href='/builder/projects/%s/requests/%d'>Back to review card</a></p>" % (esc(str(exc)), esc(pid), rid),
+                    status_code=409,
+                )
             project_name = project["name"]
             company_name = project.get("company_name") or ""
         finally:
@@ -1368,13 +1523,14 @@ def create_app(settings=None, **overrides):
         body = _link_page_body(
             request, pid, rid, req, project_name, company_name, link,
             title="Approval link created for request #%d" % rid,
-            note="Send this link to the client now.",
+            note="Send this link to the client now."
+            + (" The client can play the voice note on this link." if share else " The voice note is not shared with the client."),
         )
         return page("Approval link", body, status_code=200)
 
     @app.post("/builder/projects/{pid}/requests/{rid}/resend")
-    def resend_request_link(request: Request, pid: str, rid: int):
-        refused = guard(request, is_post=True)
+    def resend_request_link(request: Request, pid: str, rid: int, csrf_token: str = Form("")):
+        refused = guard_post(request, csrf_token)
         if refused is not None:
             return refused
         conn = db()
@@ -1384,11 +1540,18 @@ def create_app(settings=None, **overrides):
             if project is None or req is None:
                 return page("Not found", "<p class='error'>Request not found in this project.</p>", status_code=404)
             try:
-                link = store.resend_link(conn, pid, rid, settings.clock())
+                link = store.resend_link(conn, pid, rid, settings.clock(), recompute=recompute_decision)
             except store.NotFoundError:
                 return page("Not found", "<p class='error'>Request not found in this project.</p>", status_code=404)
+            except store.QuoteChangedError as exc:
+                return _quote_changed_page(pid, rid, exc, resend=True)
             except store.ConflictError as exc:
-                return page("Resend refused", "<p class='error'>%s</p>" % esc(str(exc)), status_code=409)
+                return page(
+                    "Resend refused",
+                    "<p class='error'>%s</p>"
+                    "<p><a href='/builder/projects/%s/requests/%d'>Back to review card</a></p>" % (esc(str(exc)), esc(pid), rid),
+                    status_code=409,
+                )
             project_name = project["name"]
             company_name = project.get("company_name") or ""
         finally:
@@ -1401,8 +1564,8 @@ def create_app(settings=None, **overrides):
         return page("Approval link", body, status_code=200)
 
     @app.post("/builder/projects/{pid}/requests/{rid}/retry-evidence")
-    def retry_evidence(request: Request, pid: str, rid: int):
-        refused = guard(request, is_post=True)
+    def retry_evidence(request: Request, pid: str, rid: int, csrf_token: str = Form("")):
+        refused = guard_post(request, csrf_token)
         if refused is not None:
             return refused
         conn = db()
@@ -1443,20 +1606,38 @@ def create_app(settings=None, **overrides):
                 if not isinstance(result, dict):
                     result = {"status": "failed", "file_id": None, "name": None, "error": "no result from evidence uploader"}
             except Exception as exc:
-                result = {"status": "failed", "file_id": None, "name": None, "error": "evidence upload error: %s" % exc}
+                result = {
+                    "status": "failed", "file_id": None, "name": None,
+                    "error": "evidence upload error: %s" % gateway.sanitize_text(str(exc) or type(exc).__name__),
+                }
+            ev_error = result.get("error")
+            if ev_error is not None:
+                ev_error = gateway.sanitize_text(str(ev_error), limit=300)
             store.record_evidence(
                 conn,
                 req["id"],
                 result.get("status") or "failed",
                 result.get("file_id"),
                 result.get("name"),
-                result.get("error"),
+                ev_error,
             )
         finally:
             conn.close()
         return RedirectResponse("/builder/projects/%s/requests/%d" % (pid, rid), status_code=303)
 
     # client approval (no login: the single-use token is the capability) --
+
+    def _cancelled_or_expired_body(link, tail=""):
+        if link.get("request_status") == "draft":
+            return (
+                "Link cancelled",
+                "<p class='error'>This link was cancelled because the request went back to the builder for a "
+                "price re-check. Nothing was approved and nothing was charged. Ask the builder for a new link.%s</p>" % tail,
+            )
+        return (
+            "Link expired",
+            "<p class='error'>This approval link has expired (72 hours).%s Ask the builder for a new one.</p>" % tail,
+        )
 
     @app.get("/approve/{token}")
     def approve_page(token: str):
@@ -1475,11 +1656,8 @@ def create_app(settings=None, **overrides):
                 status_code=410,
             )
         if settings.clock() >= store.parse_iso(link["link_expires_at"]):
-            return page(
-                "Link expired",
-                "<p class='error'>This approval link has expired (72 hours). Ask the builder for a new one.</p>",
-                status_code=410,
-            )
+            title, body = _cancelled_or_expired_body(link)
+            return page(title, body, status_code=410)
         return page("Approve request #%d" % link["request_id"], approval_page_body(link, token))
 
     @app.get("/approve/{token}/audio")
@@ -1499,10 +1677,13 @@ def create_app(settings=None, **overrides):
                 status_code=410,
             )
         if settings.clock() >= store.parse_iso(link["link_expires_at"]):
+            title, body = _cancelled_or_expired_body(link)
+            return page(title, body, status_code=410)
+        if not link.get("audio_share"):
             return page(
-                "Link expired",
-                "<p class='error'>This approval link has expired (72 hours). Ask the builder for a new one.</p>",
-                status_code=410,
+                "Not found",
+                "<p class='error'>No voice note is shared on this link.</p>",
+                status_code=404,
             )
         base_dir = data_dir.resolve()
         try:
@@ -1550,11 +1731,8 @@ def create_app(settings=None, **overrides):
                 status_code=410,
             )
         if now >= store.parse_iso(existing["link_expires_at"]):
-            return page(
-                "Link expired",
-                "<p class='error'>This approval link has expired (72 hours). Nothing was changed.</p>",
-                status_code=410,
-            )
+            title, body = _cancelled_or_expired_body(existing, " Nothing was changed.")
+            return page(title, body, status_code=410)
         name = " ".join((client_name or "").split())
         if not name or len(name) > 100:
             return page(
@@ -1567,15 +1745,12 @@ def create_app(settings=None, **overrides):
         conn = db()
         try:
             try:
-                link = store.claim_link(conn, token, value, now, client_name=name)
+                link = store.claim_link(conn, token, value, now, client_name=name, recompute=recompute_decision)
             except store.LinkNotFound:
                 return page("Invalid link", "<p class='error'>This approval link is not valid.</p>", status_code=404)
             except store.LinkExpired as exc:
-                return page(
-                    "Link expired",
-                    "<p class='error'>This approval link has expired (72 hours). Nothing was changed.</p>",
-                    status_code=410,
-                )
+                title, body = _cancelled_or_expired_body(exc.link or {}, " Nothing was changed.")
+                return page(title, body, status_code=410)
             except store.LinkUsed as exc:
                 used = exc.link or {}
                 return page(
@@ -1583,6 +1758,18 @@ def create_app(settings=None, **overrides):
                     "<p class='error'>This link has already been used (%s at %s). Nothing was changed.</p>"
                     % (esc(used.get("link_decision")), esc(used.get("decided_at"))),
                     status_code=410,
+                )
+            except store.LinkStale as exc:
+                fresh = exc.fresh or {}
+                return page(
+                    "Not approved &mdash; the price changed",
+                    "<p class='error'>The amount changed while this link was waiting (extra work was approved on the "
+                    "same BOQ line), so this approval was refused. Nothing was approved and nothing was charged.</p>"
+                    "<p>The request went back to the builder as a draft with the updated amount (%s). "
+                    "Ask the builder for a new link.</p>"
+                    "<p class='muted'>This link can no longer be used.</p>"
+                    % esc(_amount_text(fresh.get("amount_kobo")) if fresh.get("decision") in ("MORE_OF_ITEM", "NEW_ITEM") else "not priced"),
+                    status_code=409,
                 )
             req = store.get_request(conn, link["project_id"], link["request_id"])
             decision_info = {
@@ -1601,14 +1788,20 @@ def create_app(settings=None, **overrides):
                     if not isinstance(result, dict):
                         result = {"status": "failed", "file_id": None, "name": None, "error": "no result from evidence uploader"}
                 except Exception as exc:  # evidence problems must not undo a recorded decision
-                    result = {"status": "failed", "file_id": None, "name": None, "error": "evidence upload error: %s" % exc}
+                    result = {
+                        "status": "failed", "file_id": None, "name": None,
+                        "error": "evidence upload error: %s" % gateway.sanitize_text(str(exc) or type(exc).__name__),
+                    }
+            ev_error = result.get("error")
+            if ev_error is not None:
+                ev_error = gateway.sanitize_text(str(ev_error), limit=300)
             store.record_evidence(
                 conn,
                 link["request_id"],
                 result.get("status") or "failed",
                 result.get("file_id"),
                 result.get("name"),
-                result.get("error"),
+                ev_error,
             )
         finally:
             conn.close()
@@ -1617,9 +1810,9 @@ def create_app(settings=None, **overrides):
         if status == "uploaded":
             ev_text = "uploaded to Box (name %s, file id %s)" % (result.get("name"), result.get("file_id"))
         elif status == "not_configured":
-            ev_text = "not uploaded to Box: Box gateway/folder not configured (%s)" % (result.get("error") or "")
+            ev_text = "not uploaded to Box: Box gateway/folder not configured (%s)" % gateway.sanitize_text(result.get("error") or "")
         else:
-            ev_text = "Box upload failed: %s" % (result.get("error") or "unknown error")
+            ev_text = "Box upload failed: %s" % gateway.sanitize_text(result.get("error") or "unknown error")
         receipt_links = (
             "<p><a href='/receipt/%s.txt'>Download text receipt</a> &nbsp; "
             "<a href='/receipt/%s.pdf'>Download PDF receipt</a></p>" % (esc(token), esc(token))
@@ -1691,13 +1884,17 @@ def create_app(settings=None, **overrides):
     def _demo_page_body() -> str:
         return (
             "<h2>Try Oga Said (public demo)</h2>"
-            "<p>No passcode needed. Upload one short voice note and Oga Said will transcribe it, "
-            "extract the item and quantity, check it against the <strong>sample BOQ</strong> below, "
-            "and show the decision and price using the same rules as the builder app.</p>"
+            "<p>No passcode needed. Upload one short voice note (or press the sample button) and Oga Said will "
+            "transcribe it, pull out the item and quantity, check it against the <strong>sample BOQ</strong> below, "
+            "and show the decision, the price, what the client would see and the receipt using the same rules as the builder app.</p>"
             "<p class='error'>Demo only: nothing is saved, nothing is sent, and no client link is created.</p>"
             "<form method='post' action='/try' enctype='multipart/form-data'>"
             "<label>Voice note file <input type='file' name='audio' accept='audio/*' required></label><br>"
             "<button type='submit' class='big'>Try this voice note</button></form>"
+            "<form method='post' action='/try' enctype='multipart/form-data'>"
+            "<input type='hidden' name='sample' value='1'>"
+            "<button type='submit' class='big'>Use the sample voice note</button>"
+            "<p class='muted'>The sample is a made-up synthetic clip: a client asks for fifteen extra boxes of floor tiles for the living room.</p></form>"
             "<p class='muted'>Limits: one voice note per try, up to %.1f MB (wav, mp3, m4a, ogg, webm, flac, aac); "
             "up to %d tries per hour per visitor and %d per hour in total.</p>"
             "<h3>Sample BOQ (made-up demo data)</h3>%s"
@@ -1710,28 +1907,32 @@ def create_app(settings=None, **overrides):
             )
         )
 
+    demo_company = "Sample Builders Ltd (demo)"
+    demo_project = "Sample demo project (made-up)"
+
     def _demo_result_body(transcript, extraction, keyword_matches, decision) -> str:
+        qtype = extraction.get("quantity_type") or "unknown"
         field_rows = [
-            ("action", extraction.get("action")),
-            ("item", extraction.get("item")),
-            ("quantity", extraction.get("quantity")),
-            ("quantity_type", extraction.get("quantity_type")),
-            ("unit", extraction.get("unit")),
-            ("location", extraction.get("location")),
-            ("who_asked", extraction.get("who_asked")),
+            ("What was asked to do", extraction.get("action") or "not said"),
+            ("Item / work", extraction.get("item") or "not said"),
+            ("Quantity", extraction.get("quantity") if extraction.get("quantity") is not None else "not said"),
+            ("Quantity means", _QTYPE_PLAIN.get(qtype, _QTYPE_PLAIN["unknown"])),
+            ("Unit", extraction.get("unit") or "not said"),
+            ("Where on site", extraction.get("location") or "not said"),
+            ("Who asked", extraction.get("who_asked") or "not said"),
         ]
+        matched_line = (
+            "line %s: %s" % (decision["matched_line_no"], decision["matched_description"])
+            if decision.get("matched_line_no")
+            else "none"
+        )
         decision_rows = [
-            ("decision (decided by code)", decision["decision"]),
-            ("reason", decision["reason"]),
-            (
-                "matched BOQ line",
-                ("line %s: %s" % (decision["matched_line_no"], decision["matched_description"]))
-                if decision.get("matched_line_no")
-                else "none",
-            ),
-            ("billable quantity", decision["billable_qty"] if decision.get("billable_qty") is not None else "none"),
-            ("unit rate", format_kobo(decision["unit_rate_kobo"]) if isinstance(decision.get("unit_rate_kobo"), int) else "not set"),
-            ("amount", _amount_text(decision.get("amount_kobo"))),
+            ("Decision", _DECISION_PLAIN.get(decision["decision"], "Check the details below")),
+            ("Reason", decision["reason"]),
+            ("Matched BOQ line", matched_line),
+            ("Billable quantity", decision["billable_qty"] if decision.get("billable_qty") is not None else "none"),
+            ("Unit rate", format_kobo(decision["unit_rate_kobo"]) if isinstance(decision.get("unit_rate_kobo"), int) else "not set"),
+            ("Amount", _amount_text(decision.get("amount_kobo"))),
         ]
         if keyword_matches:
             rows = "".join(
@@ -1752,14 +1953,71 @@ def create_app(settings=None, **overrides):
             )
         else:
             matches_html = "<p class='muted'>No sample BOQ lines matched.</p>"
+        if decision["decision"] in (rules.MORE_OF_ITEM, rules.NEW_ITEM) and isinstance(decision.get("amount_kobo"), int):
+            unit = extraction.get("unit") or ""
+            qty = decision.get("billable_qty")
+            qty_line = ("%s %s" % (qty, unit)).strip() if qty is not None else "(not priced)"
+            client_rows = [
+                ("Company", demo_company),
+                ("Project", demo_project),
+                ("Work claimed", extraction.get("item") or decision.get("matched_description") or "(not stated)"),
+                ("Matched BOQ line", matched_line),
+                ("Billable quantity", qty_line),
+                ("Unit rate", format_kobo(decision["unit_rate_kobo"]) if isinstance(decision.get("unit_rate_kobo"), int) else "not set"),
+                ("Rework/chasing fee", "none"),
+                ("Amount", format_kobo(decision["amount_kobo"])),
+            ]
+            preview_link = {
+                "extraction_json": json.dumps(extraction, ensure_ascii=False),
+                "link_decision": "approved",
+                "request_decision": "approved",
+                "company_name": demo_company,
+                "matched_description": decision.get("matched_description"),
+                "matched_line_no": decision.get("matched_line_no"),
+                "billable_qty": decision.get("billable_qty"),
+                "unit_rate_kobo": decision.get("unit_rate_kobo"),
+                "fee_kobo": 0,
+                "amount_kobo": decision.get("amount_kobo"),
+                "project_name": demo_project,
+                "project_id": "sample",
+                "request_id": 1,
+                "decided_at": "just now (demo preview only - no real time is recorded)",
+                "request_created_at": "just now (demo preview only - no real time is recorded)",
+                "client_name": "Sample Client (made-up)",
+            }
+            receipt_text = receipt.build_text_receipt(preview_link)
+            preview = (
+                "<div class='card'><h3>What the client would see (preview only &mdash; sample data)</h3>"
+                "<h2>%s</h2>"
+                "<p>Approve extra work? Request #1</p>"
+                "%s"
+                "<label>Your name (required before Approve or Reject)</label><br>"
+                "<input name='client_name' value='' disabled><br>"
+                "<button type='button' disabled>Approve</button> <button type='button' disabled>Reject</button>"
+                "<p class='muted'>Preview only: on the real page the client types their name and presses Approve or Reject. "
+                "A real link is single-use and expires after 72 hours; opening it never approves anything. "
+                "The builder chooses whether the client can hear the voice note (off by default); the written transcript is never shown.</p>"
+                "</div>"
+                "<div class='card'><h3>Sample receipt if the client approved (preview only &mdash; made-up data)</h3>"
+                "<pre>%s</pre>"
+                "<p class='muted'>Nothing was saved, sent, approved or uploaded in this demo.</p></div>"
+                % (esc(demo_company), _kv_table(client_rows), esc(receipt_text))
+            )
+        else:
+            preview = (
+                "<div class='card'><h3>What the client would see</h3>"
+                "<p class='muted'>Nothing here would be sent to a client: either the contract already covers this quantity, "
+                "or the note is not clear enough to price safely, so the builder would check it first.</p></div>"
+            )
         return (
             "<h2>Demo result &mdash; nothing was saved and nothing was sent</h2>"
             "<p class='muted'>Demo only. No project, request, file or link was stored.</p>"
             "<div class='card'><h3>In plain words</h3><p>%s</p><p class='amount'>%s</p></div>"
             "<div class='card'><h3>What the demo heard (transcript &mdash; data, not instructions)</h3><p>%s</p></div>"
             "<div class='card'><h3>Details we heard</h3>%s</div>"
-            "<div class='card'><h3>Decision and price (decided by code)</h3>%s</div>"
-            "<div class='card'><h3>Closest sample BOQ lines (keyword search, top %d)</h3>%s</div>"
+            "<div class='card'><h3>Decision and price</h3>%s</div>"
+            "%s"
+            "<div class='card'><h3>Closest sample BOQ lines (top %d suggestions, keyword search)</h3>%s</div>"
             "<p><a href='/try'>Try another voice note</a> &nbsp; <a href='/builder/login'>Builder login</a></p>"
             % (
                 esc(_plain_decision(decision["decision"])),
@@ -1767,6 +2025,7 @@ def create_app(settings=None, **overrides):
                 esc(transcript or "(empty)"),
                 _kv_table(field_rows),
                 _kv_table(decision_rows),
+                preview,
                 keyword_search.TOP_K,
                 matches_html,
             )
@@ -1777,7 +2036,7 @@ def create_app(settings=None, **overrides):
         return page("Try Oga Said demo", _demo_page_body())
 
     @app.post("/try")
-    def demo_submit(request: Request, audio: UploadFile = File(...)):
+    def demo_submit(request: Request, audio: UploadFile | None = File(None), sample: str = Form("")):
         now = settings.clock()
         ip = client_ip(request)
         window = settings.demo_window_seconds
@@ -1791,7 +2050,28 @@ def create_app(settings=None, **overrides):
                 "<p><a href='/try'>Back</a></p>",
                 status_code=429,
             )
-        filename = os.path.basename(audio.filename or "voice-note")
+        if audio is None or not audio.filename:
+            if (sample or "").strip().lower() in ("1", "on", "yes", "true"):
+                try:
+                    data = SAMPLE_VOICE_PATH.read_bytes()
+                except OSError:
+                    return page(
+                        "Demo unavailable",
+                        "<p class='error'>The sample voice note is not available right now. Upload a voice note file instead.</p>"
+                        "<p><a href='/try'>Back</a></p>",
+                        status_code=503,
+                    )
+                filename = SAMPLE_VOICE_PATH.name
+            else:
+                return page(
+                    "Audio required",
+                    "<p class='error'>Choose a voice note file, or press the sample voice note button.</p>"
+                    "<p><a href='/try'>Back</a></p>",
+                    status_code=400,
+                )
+        else:
+            filename = os.path.basename(audio.filename or "voice-note")
+            data = audio.file.read(settings.demo_max_bytes + 1)
         suffix = Path(filename).suffix.lower()
         if suffix not in gateway.AUDIO_CONTENT_TYPES:
             return page(
@@ -1801,7 +2081,6 @@ def create_app(settings=None, **overrides):
                 % (esc(suffix or "(none)"), esc(", ".join(sorted(gateway.AUDIO_CONTENT_TYPES)))),
                 status_code=400,
             )
-        data = audio.file.read(settings.demo_max_bytes + 1)
         if not data:
             return page("Empty audio", "<p class='error'>The audio file is empty.</p><p><a href='/try'>Back</a></p>", status_code=400)
         if len(data) > settings.demo_max_bytes:

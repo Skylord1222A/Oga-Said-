@@ -47,4 +47,13 @@ foreach ($clip in $clips) {
     $synth.SetOutputToNull()
     Write-Host ("wrote " + $path)
 }
+
+# Built-in /try sample clip. It states "extra" on purpose: without that word
+# the live extractor reads the quantity as unclear and the demo shows no price.
+$samplePath = Join-Path $PSScriptRoot "..\static\sample-voice.wav"
+New-Item -ItemType Directory -Force -Path (Split-Path $samplePath) | Out-Null
+$synth.SetOutputToWaveFile($samplePath)
+$synth.Speak("Client wants fifteen extra boxes of floor tiles for the living room.")
+$synth.SetOutputToNull()
+Write-Host ("wrote " + $samplePath)
 $synth.Dispose()

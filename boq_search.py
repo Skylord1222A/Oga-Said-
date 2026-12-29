@@ -22,14 +22,7 @@ def _reason_text(exc):
     text = getattr(exc, "message", None)
     if not text:
         text = str(exc) or type(exc).__name__
-    text = " ".join(str(text).split())
-    try:
-        base = gateway.pinecone_base()
-    except gateway.ConfigError:
-        base = ""
-    if base:
-        text = text.replace(base, "${PINECONE_GW}")
-    return text[:300]
+    return gateway.sanitize_text(text, limit=300)
 
 
 def index_project_boq(project_id, boq_lines, index=None, timeout=None):

@@ -10,6 +10,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 import hashlib
+import hmac
 import json
 import secrets
 import sqlite3
@@ -58,6 +59,7 @@ CREATE TABLE IF NOT EXISTS requests (
     fee_kobo INTEGER NOT NULL DEFAULT 0,
     amount_kobo INTEGER,
     sendable INTEGER NOT NULL DEFAULT 0,
+    audio_share INTEGER NOT NULL DEFAULT 0,
     evidence_status TEXT NOT NULL DEFAULT 'none',
     evidence_error TEXT,
     evidence_file_id TEXT,
@@ -78,7 +80,8 @@ CREATE TABLE IF NOT EXISTS approval_links (
 CREATE TABLE IF NOT EXISTS sessions (
     token_hash TEXT PRIMARY KEY,
     created_at TEXT NOT NULL,
-    expires_at TEXT NOT NULL
+    expires_at TEXT NOT NULL,
+    csrf_hash TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_requests_project ON requests(project_id, id);
 CREATE INDEX IF NOT EXISTS idx_links_request ON approval_links(project_id, request_id, id);
@@ -115,6 +118,32 @@ class LinkExpired(LinkError):
 
 class LinkUsed(LinkError):
     pass
+
+
+class LinkStale(LinkError):
+    """The request was re-priced while the client was looking at the link.
+
+    The request went back to draft (not approved), every open link for it was
+    cancelled and nothing was charged; fresh holds the recomputed decision.
+    """
+
+    def __init__(self, message, link=None, fresh=None):
+        super().__init__(message, link)
+        self.fresh = fresh or {}
+
+
+class QuoteChangedError(ConflictError):
+    """Recomputing against approved extras changed the amount (or category).
+
+    old_amount_kobo / new_amount_kobo are integer kobo or None; fresh is the
+    recomputed decision that was written onto the request. Nothing was sent.
+    """
+
+    def __init__(self, message, old_amount_kobo=None, new_amount_kobo=None, fresh=None):
+        super().__init__(message)
+        self.old_amount_kobo = old_amount_kobo
+        self.new_amount_kobo = new_amount_kobo
+        self.fresh = fresh or {}
 
 
 def utcnow() -> datetime:
@@ -160,12 +189,17 @@ def _ensure_columns(conn) -> None:
         conn.execute("ALTER TABLE requests ADD COLUMN search_fallback TEXT")
     if "fee_kobo" not in columns:
         conn.execute("ALTER TABLE requests ADD COLUMN fee_kobo INTEGER NOT NULL DEFAULT 0")
+    if "audio_share" not in columns:
+        conn.execute("ALTER TABLE requests ADD COLUMN audio_share INTEGER NOT NULL DEFAULT 0")
     project_columns = {row[1] for row in conn.execute("PRAGMA table_info(projects)").fetchall()}
     if "company_name" not in project_columns:
         conn.execute("ALTER TABLE projects ADD COLUMN company_name TEXT NOT NULL DEFAULT ''")
     link_columns = {row[1] for row in conn.execute("PRAGMA table_info(approval_links)").fetchall()}
     if "client_name" not in link_columns:
         conn.execute("ALTER TABLE approval_links ADD COLUMN client_name TEXT")
+    session_columns = {row[1] for row in conn.execute("PRAGMA table_info(sessions)").fetchall()}
+    if "csrf_hash" not in session_columns:
+        conn.execute("ALTER TABLE sessions ADD COLUMN csrf_hash TEXT NOT NULL DEFAULT ''")
 
 
 @contextmanager
@@ -417,14 +451,47 @@ def update_draft_decision(conn, project_id, request_id, *, extraction, decision,
 
 # sessions ----------------------------------------------------------------
 
-def create_session(conn, now, ttl_hours=SESSION_TTL_HOURS) -> str:
+def create_session_with_csrf(conn, now, ttl_hours=SESSION_TTL_HOURS):
+    """Create a builder session. Returns (session_token, csrf_token); only
+    their hashes are stored."""
     token = secrets.token_urlsafe(32)
+    csrf_token = secrets.token_urlsafe(32)
     with transaction(conn):
         conn.execute(
-            "INSERT INTO sessions (token_hash, created_at, expires_at) VALUES (?,?,?)",
-            (hash_token(token), iso(now), iso(now + timedelta(hours=ttl_hours))),
+            "INSERT INTO sessions (token_hash, created_at, expires_at, csrf_hash) VALUES (?,?,?,?)",
+            (hash_token(token), iso(now), iso(now + timedelta(hours=ttl_hours)), hash_token(csrf_token)),
         )
+    return token, csrf_token
+
+
+def create_session(conn, now, ttl_hours=SESSION_TTL_HOURS) -> str:
+    token, _csrf_token = create_session_with_csrf(conn, now, ttl_hours)
     return token
+
+
+def session_csrf_valid(conn, token, candidate) -> bool:
+    """True when candidate matches the CSRF token bound to this session."""
+    if not token or not candidate:
+        return False
+    row = conn.execute(
+        "SELECT csrf_hash FROM sessions WHERE token_hash=?", (hash_token(token),)
+    ).fetchone()
+    if row is None or not row["csrf_hash"]:
+        return False
+    return hmac.compare_digest(str(row["csrf_hash"]), hash_token(candidate))
+
+
+def rotate_csrf(conn, token, now) -> str:
+    """Bind a fresh CSRF token to an active session; returns the plain token."""
+    csrf_token = secrets.token_urlsafe(32)
+    with transaction(conn):
+        cursor = conn.execute(
+            "UPDATE sessions SET csrf_hash=? WHERE token_hash=? AND expires_at > ?",
+            (hash_token(csrf_token), hash_token(token), iso(now)),
+        )
+        if cursor.rowcount != 1:
+            raise NotFoundError("session not found")
+    return csrf_token
 
 
 def session_valid(conn, token, now) -> bool:
@@ -460,7 +527,7 @@ SELECT l.id AS link_id, l.request_id, l.project_id, l.token_hash,
        l.used_at, l.decision AS link_decision, l.decided_at, l.client_name,
        r.status AS request_status, r.decision AS request_decision, r.reason,
        r.amount_kobo, r.unit_rate_kobo, r.fee_kobo, r.billable_qty, r.matched_line_no,
-       r.matched_description, r.transcript, r.extraction_json,
+       r.matched_description, r.transcript, r.extraction_json, r.audio_share,
        r.created_at AS request_created_at, r.audio_name, r.audio_path,
        r.evidence_status, r.evidence_file_id, r.evidence_name, r.evidence_error,
        p.name AS project_name, p.company_name AS company_name
@@ -471,10 +538,127 @@ JOIN projects p ON p.id = l.project_id
 _LINK_SELECT = _LINK_SELECT_COLUMNS + "WHERE l.token_hash = ? AND l.project_id = r.project_id\n"
 
 
-def send_request(conn, project_id, request_id, now) -> dict:
-    """Create a single-use approval link for a sendable draft request."""
+# re-check against approved extras -----------------------------------------
+
+def _request_extraction(req) -> dict:
+    try:
+        extraction = json.loads(req.get("extraction_json") or "{}")
+    except (ValueError, TypeError):
+        extraction = {}
+    return extraction if isinstance(extraction, dict) else {}
+
+
+def _is_total_request(req) -> bool:
+    return str(_request_extraction(req).get("quantity_type") or "").strip().lower() == "total"
+
+
+def _same_qty(a, b) -> bool:
+    if a is None or b is None:
+        return a is None and b is None
+    try:
+        return Decimal(str(a)) == Decimal(str(b))
+    except Exception:
+        return str(a).strip() == str(b).strip()
+
+
+def _quote_changed(req, fresh) -> bool:
+    """True when the stored quote no longer matches the recomputed decision.
+
+    req is a requests row or a link row (request_decision / request_id). A
+    NEW_ITEM keeps the builder's own price, so only a category change counts.
+    """
+    stored_decision = req.get("request_decision") or req.get("decision")
+    if fresh.get("decision") != stored_decision:
+        return True
+    if stored_decision == "NEW_ITEM":
+        return False
+    stored_line = req.get("matched_line_no")
+    fresh_line = fresh.get("matched_line_no")
+    if stored_line is None or fresh_line is None:
+        if stored_line is not None or fresh_line is not None:
+            return True
+    elif int(stored_line) != int(fresh_line):
+        return True
+    if not _same_qty(req.get("billable_qty"), fresh.get("billable_qty")):
+        return True
+    return req.get("amount_kobo") != fresh.get("amount_kobo")
+
+
+def _apply_fresh_decision(conn, project_id, request_id, fresh, *, from_statuses=("draft",), to_draft=False) -> bool:
+    fields = (
+        "decision=?, reason=?, notes_json=?, matched_line_no=?, matched_description=?,"
+        " billable_qty=?, unit_rate_kobo=?, fee_kobo=?, amount_kobo=?, sendable=?"
+    )
+    params = [
+        fresh.get("decision"),
+        fresh.get("reason"),
+        json.dumps(fresh.get("notes") or [], ensure_ascii=False),
+        fresh.get("matched_line_no"),
+        fresh.get("matched_description"),
+        fresh.get("billable_qty"),
+        fresh.get("unit_rate_kobo"),
+        fresh.get("fee_kobo") or 0,
+        fresh.get("amount_kobo"),
+        1 if fresh.get("sendable") else 0,
+    ]
+    if to_draft:
+        fields = "status='draft', " + fields
+    marks = ",".join("?" for _ in from_statuses)
+    cursor = conn.execute(
+        "UPDATE requests SET %s WHERE id=? AND project_id=? AND status IN (%s)" % (fields, marks),
+        params + [request_id, project_id] + list(from_statuses),
+    )
+    return cursor.rowcount == 1
+
+
+def _cancel_open_links(conn, project_id, request_id, now) -> None:
+    conn.execute(
+        "UPDATE approval_links SET expires_at=? WHERE project_id=? AND request_id=?"
+        " AND used_at IS NULL AND expires_at > ?",
+        (iso(now), project_id, request_id, iso(now)),
+    )
+
+
+def _pending_total_request_id(conn, project_id, line_no, exclude_request_id, now):
+    """Another sent total-quantity request still waiting on the same BOQ line."""
+    if line_no is None:
+        return None
+    rows = conn.execute(
+        "SELECT r.id, r.extraction_json FROM requests r"
+        " WHERE r.project_id=? AND r.id<>? AND r.status='sent' AND r.matched_line_no=?"
+        " AND EXISTS (SELECT 1 FROM approval_links l WHERE l.project_id=r.project_id"
+        "             AND l.request_id=r.id AND l.used_at IS NULL AND l.expires_at > ?)"
+        " ORDER BY r.id",
+        (project_id, exclude_request_id, line_no, iso(now)),
+    ).fetchall()
+    for row in rows:
+        if _is_total_request({"extraction_json": row["extraction_json"]}):
+            return row["id"]
+    return None
+
+
+def _pending_total_message(other_id, line_no) -> str:
+    return (
+        "request #%d is already waiting for the client's decision on BOQ line %s; "
+        "only one total-quantity request per BOQ line can be waiting at a time" % (other_id, line_no)
+    )
+
+
+def send_request(conn, project_id, request_id, now, recompute=None, share_audio=False) -> dict:
+    """Create a single-use approval link for a sendable draft request.
+
+    recompute(conn, req_dict) -> fresh rules.decide() result is called inside
+    the same IMMEDIATE transaction. If the fresh quote changed (category,
+    line, quantity or amount) the draft is refreshed to the fresh quote and
+    QuoteChangedError is raised: nothing is sent, nothing is charged. A
+    total-quantity request is refused while another total request on the same
+    BOQ line is still waiting for the client (one pending total per line).
+    """
     token = secrets.token_urlsafe(32)
     expires = now + timedelta(hours=LINK_TTL_HOURS)
+    stale = None
+    refusal = None
+    result = None
     with transaction(conn):
         req = conn.execute(
             "SELECT * FROM requests WHERE id=? AND project_id=?", (request_id, project_id)
@@ -486,19 +670,40 @@ def send_request(conn, project_id, request_id, now) -> dict:
         if (req["decision"] not in ("MORE_OF_ITEM", "NEW_ITEM") or req["amount_kobo"] is None
                 or not req["sendable"]):
             raise ConflictError("request is not sendable (%s): %s" % (req["decision"], req["reason"]))
-        cursor = conn.execute(
-            "UPDATE requests SET status='sent' WHERE id=? AND project_id=? AND status='draft'",
-            (request_id, project_id),
+        req_data = dict(req)
+        if recompute is not None:
+            fresh = recompute(conn, req_data)
+            if _quote_changed(req_data, fresh):
+                _apply_fresh_decision(conn, project_id, request_id, fresh)
+                stale = (req_data["amount_kobo"], fresh)
+        if stale is None and _is_total_request(req_data):
+            other = _pending_total_request_id(conn, project_id, req_data["matched_line_no"], request_id, now)
+            if other is not None:
+                refusal = _pending_total_message(other, req_data["matched_line_no"])
+        if stale is None and refusal is None:
+            cursor = conn.execute(
+                "UPDATE requests SET status='sent', audio_share=? WHERE id=? AND project_id=? AND status='draft'",
+                (1 if share_audio else 0, request_id, project_id),
+            )
+            if cursor.rowcount != 1:
+                raise ConflictError("request changed state; send refused")
+            link_cursor = conn.execute(
+                "INSERT INTO approval_links (request_id, project_id, token_hash, created_at, expires_at)"
+                " VALUES (?,?,?,?,?)",
+                (request_id, project_id, hash_token(token), iso(now), iso(expires)),
+            )
+            result = {"token": token, "link_id": link_cursor.lastrowid, "created_at": iso(now), "expires_at": iso(expires)}
+    if stale is not None:
+        raise QuoteChangedError(
+            "the price changed against the approved extras (%s -> %s kobo); the draft was updated and nothing was sent"
+            % (stale[0], stale[1].get("amount_kobo")),
+            old_amount_kobo=stale[0],
+            new_amount_kobo=stale[1].get("amount_kobo"),
+            fresh=stale[1],
         )
-        if cursor.rowcount != 1:
-            raise ConflictError("request changed state; send refused")
-        link_cursor = conn.execute(
-            "INSERT INTO approval_links (request_id, project_id, token_hash, created_at, expires_at)"
-            " VALUES (?,?,?,?,?)",
-            (request_id, project_id, hash_token(token), iso(now), iso(expires)),
-        )
-        link_id = link_cursor.lastrowid
-    return {"token": token, "link_id": link_id, "created_at": iso(now), "expires_at": iso(expires)}
+    if refusal is not None:
+        raise ConflictError(refusal)
+    return result
 
 
 def get_link(conn, token):
@@ -508,11 +713,17 @@ def get_link(conn, token):
     return dict(row) if row else None
 
 
-def claim_link(conn, token, decision, now, client_name="") -> dict:
+def claim_link(conn, token, decision, now, client_name="", recompute=None) -> dict:
     """Atomically record the client's decision on a single-use link.
 
     Raises LinkNotFound / LinkExpired / LinkUsed (with only the facts needed
     for the error page). Expired and used links change nothing.
+
+    For an approval, recompute(conn, req_dict) -> fresh rules.decide() result
+    is called inside the same IMMEDIATE transaction. If the amount changed
+    against approved extras the request is NOT approved (nothing is charged):
+    it goes back to draft with the fresh quote, its open links are cancelled
+    and LinkStale is raised. A rejection never re-prices.
     """
     if decision not in LINK_DECISIONS:
         raise StoreError("decision must be approved or rejected")
@@ -523,6 +734,7 @@ def claim_link(conn, token, decision, now, client_name="") -> dict:
         raise StoreError("client name must be 1-100 characters")
     token_hash = hash_token(token)
     link = None
+    stale_fresh = None
     conn.execute("BEGIN IMMEDIATE")
     try:
         row = conn.execute(_LINK_SELECT, (token_hash,)).fetchone()
@@ -535,21 +747,43 @@ def claim_link(conn, token, decision, now, client_name="") -> dict:
             raise LinkExpired("expired", link)
         if link["request_status"] != "sent":
             raise LinkUsed("already decided", link)
-        cursor = conn.execute(
-            "UPDATE approval_links SET used_at=?, decision=?, decided_at=?, client_name=?"
-            " WHERE id=? AND used_at IS NULL",
-            (iso(now), decision, iso(now), clean_name, link["link_id"]),
-        )
-        if cursor.rowcount != 1:
-            raise LinkUsed("already used", link)
-        conn.execute(
-            "UPDATE requests SET status=? WHERE id=? AND project_id=?",
-            (decision, link["request_id"], link["project_id"]),
-        )
+        if decision == "approved" and recompute is not None:
+            req_data = {
+                "id": link["request_id"],
+                "project_id": link["project_id"],
+                "extraction_json": link["extraction_json"],
+                "transcript": link["transcript"],
+                "matched_line_no": link["matched_line_no"],
+                "request_decision": link["request_decision"],
+                "billable_qty": link["billable_qty"],
+                "amount_kobo": link["amount_kobo"],
+            }
+            fresh = recompute(conn, req_data)
+            if _quote_changed(req_data, fresh):
+                _cancel_open_links(conn, link["project_id"], link["request_id"], now)
+                _apply_fresh_decision(
+                    conn, link["project_id"], link["request_id"], fresh,
+                    from_statuses=("sent",), to_draft=True,
+                )
+                stale_fresh = fresh
+        if stale_fresh is None:
+            cursor = conn.execute(
+                "UPDATE approval_links SET used_at=?, decision=?, decided_at=?, client_name=?"
+                " WHERE id=? AND used_at IS NULL",
+                (iso(now), decision, iso(now), clean_name, link["link_id"]),
+            )
+            if cursor.rowcount != 1:
+                raise LinkUsed("already used", link)
+            conn.execute(
+                "UPDATE requests SET status=? WHERE id=? AND project_id=?",
+                (decision, link["request_id"], link["project_id"]),
+            )
         conn.execute("COMMIT")
     except Exception:
         conn.execute("ROLLBACK")
         raise
+    if stale_fresh is not None:
+        raise LinkStale("price changed", link, fresh=stale_fresh)
     link["used_at"] = iso(now)
     link["link_decision"] = decision
     link["decided_at"] = iso(now)
@@ -559,12 +793,20 @@ def claim_link(conn, token, decision, now, client_name="") -> dict:
     return link
 
 
-def resend_link(conn, project_id, request_id, now) -> dict:
+def resend_link(conn, project_id, request_id, now, recompute=None) -> dict:
     """Issue a fresh single-use approval link for a still-undecided sent
     request. Older unused links stop working immediately (their expires_at is
-    set to now); the recorded decision timestamp stays the new link's."""
+    set to now); the recorded decision timestamp stays the new link's.
+
+    With recompute, the quote is re-checked inside the same transaction: if it
+    changed, the request goes back to draft with the fresh quote, every open
+    link is cancelled and QuoteChangedError is raised (no new link).
+    """
     token = secrets.token_urlsafe(32)
     expires = now + timedelta(hours=LINK_TTL_HOURS)
+    stale = None
+    refusal = None
+    result = None
     with transaction(conn):
         req = conn.execute(
             "SELECT * FROM requests WHERE id=? AND project_id=?", (request_id, project_id)
@@ -576,18 +818,38 @@ def resend_link(conn, project_id, request_id, now) -> dict:
                 "only a sent request waiting for the client can get a new link; this one is %s"
                 % req["status"]
             )
-        conn.execute(
-            "UPDATE approval_links SET expires_at=? WHERE project_id=? AND request_id=?"
-            " AND used_at IS NULL AND expires_at > ?",
-            (iso(now), project_id, request_id, iso(now)),
+        req_data = dict(req)
+        if recompute is not None:
+            fresh = recompute(conn, req_data)
+            if _quote_changed(req_data, fresh):
+                _cancel_open_links(conn, project_id, request_id, now)
+                _apply_fresh_decision(
+                    conn, project_id, request_id, fresh, from_statuses=("sent",), to_draft=True
+                )
+                stale = (req_data["amount_kobo"], fresh)
+        if stale is None and _is_total_request(req_data):
+            other = _pending_total_request_id(conn, project_id, req_data["matched_line_no"], request_id, now)
+            if other is not None:
+                refusal = _pending_total_message(other, req_data["matched_line_no"])
+        if stale is None and refusal is None:
+            _cancel_open_links(conn, project_id, request_id, now)
+            link_cursor = conn.execute(
+                "INSERT INTO approval_links (request_id, project_id, token_hash, created_at, expires_at)"
+                " VALUES (?,?,?,?,?)",
+                (request_id, project_id, hash_token(token), iso(now), iso(expires)),
+            )
+            result = {"token": token, "link_id": link_cursor.lastrowid, "created_at": iso(now), "expires_at": iso(expires)}
+    if stale is not None:
+        raise QuoteChangedError(
+            "the price changed against the approved extras (%s -> %s kobo); the request went back to draft, its links were cancelled and no new link was made"
+            % (stale[0], stale[1].get("amount_kobo")),
+            old_amount_kobo=stale[0],
+            new_amount_kobo=stale[1].get("amount_kobo"),
+            fresh=stale[1],
         )
-        link_cursor = conn.execute(
-            "INSERT INTO approval_links (request_id, project_id, token_hash, created_at, expires_at)"
-            " VALUES (?,?,?,?,?)",
-            (request_id, project_id, hash_token(token), iso(now), iso(expires)),
-        )
-        link_id = link_cursor.lastrowid
-    return {"token": token, "link_id": link_id, "created_at": iso(now), "expires_at": iso(expires)}
+    if refusal is not None:
+        raise ConflictError(refusal)
+    return result
 
 
 def latest_link_for_request(conn, project_id, request_id):

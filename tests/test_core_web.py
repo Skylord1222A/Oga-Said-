@@ -201,15 +201,34 @@ class Client:
     def get(self, path, headers=None):
         return self.request("GET", path, headers=headers)
 
+    def cookie(self, name):
+        for item in self.jar:
+            if item.name == name:
+                return item.value
+        return ""
+
+    def _needs_csrf(self, path):
+        return path.startswith("/builder/") and path != "/builder/login"
+
     def post_form(self, path, fields, headers=None):
+        fields = dict(fields)
+        if self._needs_csrf(path) and "csrf_token" not in fields:
+            csrf = self.cookie("oga_csrf")
+            if csrf:
+                fields["csrf_token"] = csrf
         body = urllib.parse.urlencode(fields).encode("utf-8")
         merged = {"Content-Type": "application/x-www-form-urlencoded"}
         if headers:
             merged.update(headers)
         return self.request("POST", path, data=body, headers=merged)
 
-    def post_multipart(self, path, files, headers=None):
-        content_type, body = gateway.encode_multipart(fields=[], files=files)
+    def post_multipart(self, path, files, headers=None, fields=None):
+        extra = list(fields or [])
+        if self._needs_csrf(path) and not any(name == "csrf_token" for name, _ in extra):
+            csrf = self.cookie("oga_csrf")
+            if csrf:
+                extra.insert(0, ("csrf_token", csrf))
+        content_type, body = gateway.encode_multipart(fields=extra, files=files)
         merged = {"Content-Type": content_type}
         if headers:
             merged.update(headers)
@@ -290,19 +309,19 @@ class CoreWebTestCase(unittest.TestCase):
         card = resp.location
         return int(card.rsplit("/", 1)[1]), card
 
-    def send_card(self, card):
-        sent = self.client.post_form(card + "/send", {})
+    def send_card(self, card, share_audio=False):
+        sent = self.client.post_form(card + "/send", {"share_audio": "1"} if share_audio else {})
         self.assertEqual(sent.status, 200, sent.text)
         tokens = set(TOKEN_RE.findall(sent.text))
         self.assertEqual(len(tokens), 1, sent.text)
         return tokens.pop(), sent
 
-    def prepare_sent_cement(self, name="Lekki Duplex"):
+    def prepare_sent_cement(self, name="Lekki Duplex", share_audio=False):
         self.assertEqual(self.client.login().status, 303)
         pid = self.create_project(name)
         self.assertEqual(self.import_boq(pid).status, 303)
         rid, card = self.make_card(pid, b"audio-cement-40", CEMENT_TRANSCRIPT, CEMENT_40)
-        token, _sent = self.send_card(card)
+        token, _sent = self.send_card(card, share_audio=share_audio)
         return pid, rid, card, token
 
 

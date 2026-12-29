@@ -725,10 +725,13 @@ class SubmissionFixWebTests(FeedbackWebTestCase):
         self.assertEqual(resp.status, 200, resp.text)
         self.assertIn("Demo result", resp.text)
         self.assertIn("nothing was saved and nothing was sent", resp.text)
-        self.assertIn("MORE_OF_ITEM", resp.text)
+        self.assertIn("Extra work on an item already in the contract", resp.text)
+        self.assertNotIn("MORE_OF_ITEM", resp.text)
         self.assertIn("NGN 85,000.00", resp.text)
-        self.assertIn("Closest sample BOQ lines (keyword search, top 3)", resp.text)
+        self.assertIn("Closest sample BOQ lines (top 3 suggestions, keyword search)", resp.text)
         self.assertIn("Cement (50kg bag)", resp.text)
+        self.assertIn("Sample receipt if the client approved", resp.text)
+        self.assertIn("Oga Said - extra work decision receipt", resp.text)
         self.assertIn("Demo only", resp.text)
         self.assertNotIn("<script", resp.text.lower())
 
@@ -760,9 +763,11 @@ class SubmissionFixWebTests(FeedbackWebTestCase):
         )
         resp = anon.post_multipart("/try", [("audio", "note.wav", "audio/wav", b"try-audio-3")])
         self.assertEqual(resp.status, 200, resp.text)
-        self.assertIn("UNSURE", resp.text)
+        self.assertIn("Not clear enough to price safely", resp.text)
+        self.assertNotIn("UNSURE", resp.text)
         self.assertIn("remove, return or change", resp.text)
-        self.assertIn("<th>amount</th><td>not priced</td>", resp.text)
+        self.assertIn("<th>Amount</th><td>not priced</td>", resp.text)
+        self.assertNotIn("Sample receipt if the client approved", resp.text)
         self.assertNotIn("NGN 42,500.00", resp.text)
         for table in ("projects", "requests", "approval_links"):
             self.assertEqual(self.query("SELECT COUNT(*) AS n FROM %s" % table)[0]["n"], 0, table)
@@ -881,7 +886,7 @@ class SubmissionFixWebTests(FeedbackWebTestCase):
         self.assertEqual(self.set_company(pid, "BuildRight Ltd").status, 303)
         self.assertEqual(self.import_boq(pid).status, 303)
         rid, card = self.make_card(pid, b"appr-1", CEMENT_TRANSCRIPT, CEMENT_40)
-        token, _ = self.send_card(card)
+        token, _ = self.send_card(card, share_audio=True)
 
         anon = Client(self.base)
         view = anon.get("/approve/" + token)
@@ -989,7 +994,7 @@ class SubmissionFixWebTests(FeedbackWebTestCase):
         self.assertNotIn("alert(9)", view.text)
 
     def test_approval_audio_route(self):
-        pid, rid, card, token = self.prepare_sent_cement()
+        pid, rid, card, token = self.prepare_sent_cement(share_audio=True)
         anon = Client(self.base)
         audio = anon.get("/approve/%s/audio" % token)
         self.assertEqual(audio.status, 200, audio.text)
@@ -1005,7 +1010,7 @@ class SubmissionFixWebTests(FeedbackWebTestCase):
         up = self.upload_note(pid, b"audio-mp3-1", CEMENT_TRANSCRIPT, CEMENT_40, filename="note.mp3")
         self.assertEqual(up.status, 303, up.text)
         card_mp3 = up.location
-        token_mp3, _ = self.send_card(card_mp3)
+        token_mp3, _ = self.send_card(card_mp3, share_audio=True)
         mp3 = anon.get("/approve/%s/audio" % token_mp3)
         self.assertEqual(mp3.status, 200)
         self.assertEqual(mp3.body, b"audio-mp3-1")

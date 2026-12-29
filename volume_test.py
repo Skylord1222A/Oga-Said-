@@ -304,14 +304,33 @@ class Client:
     def get(self, path, headers=None):
         return self.request("GET", path, headers=headers)
 
+    def cookie(self, name):
+        for item in self.jar:
+            if item.name == name:
+                return item.value
+        return ""
+
+    def _needs_csrf(self, path):
+        return path.startswith("/builder/") and path != "/builder/login"
+
     def post_form(self, path, fields, headers=None):
+        fields = dict(fields)
+        if self._needs_csrf(path) and "csrf_token" not in fields:
+            csrf = self.cookie("oga_csrf")
+            if csrf:
+                fields["csrf_token"] = csrf
         body = urllib.parse.urlencode(fields).encode("utf-8")
         hdrs = {"Content-Type": "application/x-www-form-urlencoded"}
         hdrs.update(headers or {})
         return self.request("POST", path, data=body, headers=hdrs)
 
-    def post_multipart(self, path, files, headers=None):
-        content_type, body = gateway.encode_multipart(fields=[], files=files)
+    def post_multipart(self, path, files, headers=None, fields=None):
+        extra = list(fields or [])
+        if self._needs_csrf(path) and not any(name == "csrf_token" for name, _ in extra):
+            csrf = self.cookie("oga_csrf")
+            if csrf:
+                extra.insert(0, ("csrf_token", csrf))
+        content_type, body = gateway.encode_multipart(fields=extra, files=files)
         hdrs = {"Content-Type": content_type}
         hdrs.update(headers or {})
         return self.request("POST", path, data=body, headers=hdrs)
@@ -1175,7 +1194,7 @@ def gen_search_fallback(h, world):
 
     s2_upsert_error("upsert HTTP 500 raises GatewayError masked", gateway.GatewayError(
         500, "POST %s%s -> HTTP 500: down" % (PINECONE_BASE, USP)),
-        lambda exc: req(exc.status == 500 and "${PINECONE_GW}" in exc.message and PINECONE_BASE not in exc.message))
+        lambda exc: req(exc.status == 500 and "[gateway]" in exc.message and PINECONE_BASE not in exc.message))
     s2_upsert_error("upsert non-JSON response raises GatewayError", (200, b"<html>oops</html>"),
                     lambda exc: req("not JSON" in exc.message))
     s2_upsert_error("upsert response missing upserted_count raises GatewayError", _json_resp(200, {"ok": True}),
@@ -1309,7 +1328,7 @@ def gen_search_fallback(h, world):
             raise AssertionError("search did not raise GatewayError")
     h.check("S", "search HTTP 401 masked as ${PINECONE_GW}", lambda: s3_gateway_error(
         gateway.GatewayError(401, "POST %s%s -> HTTP 401: Unauthorized" % (PINECONE_BASE, SSP)),
-        lambda exc: req(exc.status == 401 and "${PINECONE_GW}" in exc.message and PINECONE_BASE not in exc.message)))
+        lambda exc: req(exc.status == 401 and "[gateway]" in exc.message and PINECONE_BASE not in exc.message)))
     h.check("S", "search non-JSON response raises GatewayError", lambda: s3_gateway_error(
         (200, b"not json"), lambda exc: req("not JSON" in exc.message)))
     h.check("S", "search JSON without matches list raises GatewayError", lambda: s3_gateway_error(
@@ -1414,7 +1433,7 @@ def gen_search_fallback(h, world):
     timeout_exc = gateway.GatewayError(
         0, "POST %s%s -> timed out after 5.0s" % (PINECONE_BASE, SSP))
     reason_case("find: timeout falls back to keyword, reason masked",
-                [timeout_exc], check_reason=lambda r: req("timed out after 5.0s" in r and "${PINECONE_GW}" in r and PINECONE_BASE not in r))
+                [timeout_exc], check_reason=lambda r: req("timed out after 5.0s" in r and "[gateway]" in r and PINECONE_BASE not in r))
     reason_case("find: timeout fallback keyword top is cement with terms",
                 [timeout_exc], check_reason=lambda r: req("timed out" in r),
                 query="add more cement 50kg bag")
@@ -1423,7 +1442,7 @@ def gen_search_fallback(h, world):
                 check_reason=lambda r: req("HTTP 503" in r))
     reason_case("find: HTTP 401 fallback reason masks base",
                 [gateway.GatewayError(401, "POST %s%s -> HTTP 401: Unauthorized" % (PINECONE_BASE, SSP))],
-                check_reason=lambda r: req("HTTP 401" in r and "${PINECONE_GW}" in r and PINECONE_BASE not in r))
+                check_reason=lambda r: req("HTTP 401" in r and "[gateway]" in r and PINECONE_BASE not in r))
     reason_case("find: missing env falls back to keyword",
                 [], env_base="", check_reason=lambda r: req("PINECONE_GW" in r))
     reason_case("find: empty pinecone matches falls back to keyword",
@@ -1453,7 +1472,7 @@ def gen_search_fallback(h, world):
                 check_reason=lambda r: req("no matches list" in r))
     reason_case("find: unexpected RuntimeError -> keyword fallback masked",
                 [RuntimeError("kaput talking to %s" % PINECONE_BASE)],
-                check_reason=lambda r: req("kaput" in r and "${PINECONE_GW}" in r and PINECONE_BASE not in r))
+                check_reason=lambda r: req("kaput" in r and "[gateway]" in r and PINECONE_BASE not in r))
     def f_none_score(fake, result):
         req(result["engine"] == "pinecone" and result["matches"][0]["score"] is None, result)
     find_case("find: pinecone match with no score maps score None",
@@ -1477,7 +1496,7 @@ def gen_search_fallback(h, world):
         def qfn(fake, result, q=q, first=first):
             req(result["engine"] == "keyword" and result["matches"] == keyword_search.search_boq(q, lines), result)
             req(result["matches"][0]["line_no"] == first, result["matches"][:1])
-            req("${PINECONE_GW}" in (result["fallback_reason"] or ""), result["fallback_reason"])
+            req("[gateway]" in (result["fallback_reason"] or ""), result["fallback_reason"])
         find_case("find: timeout fallback matches keyword for %r" % q, [timeout_exc], qfn, query=q)
 
     for status in (429, 502):
@@ -1496,7 +1515,7 @@ def gen_search_fallback(h, world):
 
     def f_long_error(fake, result):
         reason = result["fallback_reason"] or ""
-        req(len(reason) <= 300 and "${PINECONE_GW}" in reason and PINECONE_BASE not in reason, reason)
+        req(len(reason) <= 300 and "[gateway]" in reason and PINECONE_BASE not in reason, reason)
     find_case("find: long error reason truncated <=300 and masked", [RuntimeError(PINECONE_BASE + " " + "x" * 500)], f_long_error)
 
     def f_pid_b(fake, result):
@@ -1546,13 +1565,13 @@ def gen_search_fallback(h, world):
     idx_case("index: HTTP 500 non-fatal, error masked", [gateway.GatewayError(
         500, "POST %s%s -> HTTP 500: down" % (PINECONE_BASE, USP))],
         lambda fake, r: req(r["indexed"] is False and r["upserted_count"] is None and
-                            "HTTP 500" in r["error"] and "${PINECONE_GW}" in r["error"] and PINECONE_BASE not in r["error"], r))
+                            "HTTP 500" in r["error"] and "[gateway]" in r["error"] and PINECONE_BASE not in r["error"], r))
     idx_case("index: HTTP 401 non-fatal, error masked", [gateway.GatewayError(
         401, "POST %s%s -> HTTP 401: Unauthorized" % (PINECONE_BASE, USP))],
-        lambda fake, r: req(not r["indexed"] and "HTTP 401" in r["error"] and "${PINECONE_GW}" in r["error"] and PINECONE_BASE not in r["error"], r))
+        lambda fake, r: req(not r["indexed"] and "HTTP 401" in r["error"] and "[gateway]" in r["error"] and PINECONE_BASE not in r["error"], r))
     idx_case("index: timeout non-fatal, error masked", [gateway.GatewayError(
         0, "POST %s%s -> timed out after 10.0s" % (PINECONE_BASE, USP))],
-        lambda fake, r: req(not r["indexed"] and "timed out after 10.0s" in r["error"] and "${PINECONE_GW}" in r["error"], r))
+        lambda fake, r: req(not r["indexed"] and "timed out after 10.0s" in r["error"] and "[gateway]" in r["error"], r))
     def idx_missing_env(env_base):
         def run():
             fake = FakeHttp([])
@@ -1566,9 +1585,9 @@ def gen_search_fallback(h, world):
     h.check("S", "index: missing PINECONE_GW non-fatal", idx_missing_env(""))
     h.check("S", "index: whitespace PINECONE_GW non-fatal", idx_missing_env("   "))
     idx_case("index: RuntimeError non-fatal and masked", [RuntimeError("boom at %s" % PINECONE_BASE)],
-             lambda fake, r: req(not r["indexed"] and "boom" in r["error"] and "${PINECONE_GW}" in r["error"] and PINECONE_BASE not in r["error"], r))
+             lambda fake, r: req(not r["indexed"] and "boom" in r["error"] and "[gateway]" in r["error"] and PINECONE_BASE not in r["error"], r))
     idx_case("index: ValueError non-fatal and masked", [ValueError("bad at %s" % PINECONE_BASE)],
-             lambda fake, r: req(not r["indexed"] and "bad" in r["error"] and "${PINECONE_GW}" in r["error"] and PINECONE_BASE not in r["error"], r))
+             lambda fake, r: req(not r["indexed"] and "bad" in r["error"] and "[gateway]" in r["error"] and PINECONE_BASE not in r["error"], r))
     idx_case("index: missing upserted_count non-fatal", [_json_resp(200, {"ok": True})],
              lambda fake, r: req(not r["indexed"] and "no upserted_count" in r["error"], r))
     idx_case("index: string upserted_count non-fatal", [_json_resp(200, {"upserted_count": "6"})],
@@ -2309,13 +2328,13 @@ def gen_web_pinecone(h, world):
                  "fallback card text missing"),
                 (PINECONE_BASE not in page.text and "conn_1" not in page.text, "gateway base leaked in page"),
                 (row["search_engine"] == "keyword" and "timed out after 5.0s" in (row["search_fallback"] or "")
-                 and "${PINECONE_GW}" in (row["search_fallback"] or "")
+                 and "[gateway]" in (row["search_fallback"] or "")
                  and PINECONE_BASE not in (row["search_fallback"] or ""), "DB fallback wrong: %r" % (row["search_fallback"],)),
                 ("MORE_OF_ITEM" in page.text and "NGN 340,000.00" in page.text, "decision/amount wrong"),
                 (matches[0]["line_no"] == 1 and matches[0]["matched_terms"] == ["bag", "cement"], "keyword matches wrong"),
                 (ok.status == 200 and row["status"] == "approved" and row["evidence_status"] == "uploaded"
                  and len(calls) == 1 and calls[0]["request"]["search_engine"] == "keyword"
-                 and "${PINECONE_GW}" in (calls[0]["request"]["search_fallback"] or ""), "evidence record wrong"),
+                 and "[gateway]" in (calls[0]["request"]["search_fallback"] or ""), "evidence record wrong"),
             ]
     h.group("P", [
         "P2 timeout: card shows keyword fallback with timeout reason",
@@ -2343,7 +2362,7 @@ def gen_web_pinecone(h, world):
                  and "fell back from Pinecone" in page.text and "HTTP 503" in page.text, "503 fallback text missing"),
                 (PINECONE_BASE not in page.text and "conn_1" not in page.text, "base leaked"),
                 (row["search_engine"] == "keyword" and "HTTP 503" in (row["search_fallback"] or "")
-                 and "${PINECONE_GW}" in (row["search_fallback"] or ""), "DB fallback wrong"),
+                 and "[gateway]" in (row["search_fallback"] or ""), "DB fallback wrong"),
                 ("MORE_OF_ITEM" in page.text and "NGN 340,000.00" in page.text
                  and matches[0]["line_no"] == 1, "decision/price/matches wrong"),
             ]
@@ -2537,10 +2556,10 @@ def gen_web_pinecone(h, world):
                 (len(upserts) >= 1, "upsert was not attempted"),
                 (page.status == 200 and "keyword search, top 3" in page.text
                  and "fell back from Pinecone" in page.text and "kaput" in page.text
-                 and PINECONE_BASE not in page.text and "${PINECONE_GW}" in page.text,
+                 and PINECONE_BASE not in page.text and "[gateway]" in page.text,
                  "card unexpected-error fallback wrong"),
                 (row["search_engine"] == "keyword" and "kaput" in (row["search_fallback"] or "")
-                 and "${PINECONE_GW}" in (row["search_fallback"] or "")
+                 and "[gateway]" in (row["search_fallback"] or "")
                  and PINECONE_BASE not in (row["search_fallback"] or ""), "DB fallback wrong"),
                 ("MORE_OF_ITEM" in page.text and "NGN 340,000.00" in page.text
                  and matches[0]["line_no"] == 1 and matches[0]["matched_terms"] == ["bag", "cement"],

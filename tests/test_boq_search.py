@@ -143,8 +143,10 @@ class ProjectDocumentTests(unittest.TestCase):
                 mock.patch.object(gateway, "http_request", fake):
             with self.assertRaises(gateway.GatewayError) as caught:
                 pinecone_search.search_boq("cement", project_id=PID_A)
-        self.assertIn("${PINECONE_GW}", caught.exception.message)
+        self.assertIn("[gateway]", caught.exception.message)
+        self.assertIn("HTTP 401", caught.exception.message)
         self.assertNotIn(BASE, caught.exception.message)
+        self.assertNotIn("conn_1", caught.exception.message)
 
 
 class IndexHelperTests(unittest.TestCase):
@@ -165,8 +167,9 @@ class IndexHelperTests(unittest.TestCase):
         self.assertFalse(result["indexed"])
         self.assertIsNone(result["upserted_count"])
         self.assertIn("HTTP 500", result["error"])
-        self.assertIn("${PINECONE_GW}", result["error"])
+        self.assertIn("[gateway]", result["error"])
         self.assertNotIn(BASE, result["error"])
+        self.assertNotIn("conn_1", result["error"])
 
     def test_index_project_boq_missing_env_is_non_fatal(self):
         with mock.patch.dict(os.environ, {}, clear=True):
@@ -221,8 +224,10 @@ class FindMatchesTests(unittest.TestCase):
             result = boq_search.find_boq_matches(query, PID_A, DEMO_LINES)
         self.assertEqual(result["engine"], "keyword")
         self.assertIn("timed out after 5.0s", result["fallback_reason"])
-        self.assertIn("${PINECONE_GW}", result["fallback_reason"])
+        self.assertIn("[gateway]", result["fallback_reason"])
         self.assertNotIn(BASE, result["fallback_reason"])
+        self.assertNotIn("conn_1", result["fallback_reason"])
+        self.assertNotIn("pinecone/conn", result["fallback_reason"])
         self.assertEqual(result["matches"], keyword_search.search_boq(query, DEMO_LINES))
         self.assertEqual(result["matches"][0]["line_no"], 7)
         self.assertEqual(result["matches"][0]["matched_terms"], ["50kg", "cement"])

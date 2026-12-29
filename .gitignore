@@ -3,6 +3,7 @@ tests/audio/*
 !tests/audio/.gitkeep
 tests/audio-real/
 *.wav
+!static/sample-voice.wav
 *.mp3
 *.m4a
 *.ogg

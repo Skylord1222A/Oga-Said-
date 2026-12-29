@@ -56,12 +56,54 @@ class ConfigError(RuntimeError):
 
 
 class GatewayError(RuntimeError):
-    """The gateway or the upstream provider returned an error or junk."""
+    """The gateway or the upstream provider returned an error or junk.
+
+    The message is always sanitized: no connector URL, internal address,
+    connection id or provider response body may reach a page, DB row or log.
+    """
 
     def __init__(self, status, message):
-        super().__init__(message)
+        cleaned = sanitize_text(message)
+        super().__init__(cleaned)
         self.status = status
-        self.message = message
+        self.message = cleaned
+
+
+_URL_RE = re.compile(r"https?://\S+", re.IGNORECASE)
+_IPV4_RE = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}(?::\d+)?\b")
+_HOST_RE = re.compile(r"\b(?:localhost|[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:internal|local|flycast|fly))\b(?::\d+)?", re.IGNORECASE)
+_CONN_RE = re.compile(r"\bconn_[A-Za-z0-9]+")
+_SECRET_RE = re.compile(r"(?i)\b(api[_-]?key|token|authorization|secret|password|passcode)=[^\s&\"']+")
+_BEARER_RE = re.compile(r"(?i)\bbearer\s+\S+")
+_HTTP_CODE_RE = re.compile(r"(HTTP\s+\d{3})\s*:.*$", re.DOTALL)
+
+
+def sanitize_text(text, limit=300):
+    """Strip URLs, internal addresses, connection ids and provider bodies."""
+    out = " ".join(str(text or "").split())
+    out = _HTTP_CODE_RE.sub(r"\1", out)
+    out = _URL_RE.sub("\x01GW\x02", out)
+    out = _IPV4_RE.sub("\x01ADDR\x02", out)
+    out = _HOST_RE.sub("\x01ADDR\x02", out)
+    out = _CONN_RE.sub("\x01CONN\x02", out)
+    out = _BEARER_RE.sub(lambda m: "Bearer \x01REDACTED\x02", out)
+    out = _SECRET_RE.sub(lambda m: m.group(1) + "=\x01REDACTED\x02", out)
+    placeholders = ("[gateway]", "[address]", "[connection]", "[redacted]")
+    cut = None
+    for idx, ch in enumerate(out):
+        if ch in "{[" and not any(out.startswith(ph, idx) for ph in placeholders):
+            cut = idx
+            break
+    if cut is not None and cut > 0:
+        out = out[:cut].rstrip(" :-")
+    out = out.replace("\x01GW\x02", "[gateway]")
+    out = out.replace("\x01ADDR\x02", "[address]")
+    out = out.replace("\x01CONN\x02", "[connection]")
+    out = out.replace("\x01REDACTED\x02", "[redacted]")
+    out = " ".join(out.split())
+    if len(out) > limit:
+        out = out[:limit - 3].rstrip() + "..."
+    return out
 
 
 def require_env(name):
@@ -100,17 +142,14 @@ def http_request(method, url, body=None, headers=None, timeout=DEFAULT_TIMEOUT):
             return response.status, response.read()
     except urllib.error.HTTPError as exc:
         try:
-            detail = exc.read().decode("utf-8", "replace").strip()
+            exc.read()
         except Exception:
-            detail = ""
-        if len(detail) > 1500:
-            detail = detail[:1500] + "...(truncated)"
-        message = "%s %s -> HTTP %s: %s" % (method, url, exc.code, detail or exc.reason)
-        raise GatewayError(exc.code, message) from None
-    except urllib.error.URLError as exc:
-        raise GatewayError(0, "%s %s -> cannot reach gateway: %s" % (method, url, exc.reason)) from None
+            pass
+        raise GatewayError(exc.code, "%s gateway request failed: HTTP %s" % (method, exc.code)) from None
+    except urllib.error.URLError:
+        raise GatewayError(0, "%s gateway request failed: cannot reach the gateway" % method) from None
     except TimeoutError:
-        raise GatewayError(0, "%s %s -> timed out after %ss" % (method, url, timeout)) from None
+        raise GatewayError(0, "%s gateway request failed: timed out after %ss" % (method, timeout)) from None
 
 
 def encode_multipart(fields, files):
@@ -172,8 +211,7 @@ def transcribe(audio_path):
     except (ValueError, KeyError, IndexError, TypeError) as exc:
         raise GatewayError(
             status,
-            "unexpected Deepgram response for %s (%s): %s"
-            % (audio_path.name, exc, raw.decode("utf-8", "replace")[:400]),
+            "unexpected Deepgram response for %s (%s)" % (audio_path.name, type(exc).__name__),
         ) from None
     return " ".join(str(transcript or "").split())
 
@@ -195,7 +233,7 @@ Rules:
 - location: where on the site or in the building, if said, else null.
 - who_asked: a person or trade named as the source of the request (e.g. "plumber", "client", "foreman"), if said, else null.
 - action: a short verb phrase for what is being asked (e.g. "add more cement"), else null.
-- Nigerian Pidgin and trade slang: understand local wording. Map trade slang to plain item names: "sockets" -> "socket outlet" (keep any fitting size said), "POP cornice" -> "POP ceiling cornice", "parlour" -> living room (location). Add wording such as "Oga say make we add", "make we add", "abeg add", "join am" means an additional quantity (quantity_type "additional") when a number is said. Removal, return or change wording such as "comot 5", "no need", "we no need am again", "return 5 bags", "do not add", "don't add", "change am" is change wording: keep it in action (e.g. "remove 5 bags") and never treat it as an addition.
+- Nigerian Pidgin and trade slang: understand local wording. Map trade slang to plain item names: "sockets" -> "socket outlet" (keep any fitting size said), "POP cornice" -> "POP ceiling cornice", "parlour" -> living room (location). Add wording such as "Oga say make we add", "make we add", "abeg add", "join am" means an additional quantity (quantity_type "additional") when a number is said. Removal, return or change wording such as "comot 5", "no need", "we no need am again", "return 5 bags", "do not add", "don't add", "change am", "five bags less", "forget the five bags", "make we no buy", "we no add ... again" is change wording: keep it in action (e.g. "remove 5 bags") and never treat it as an addition.
 - Use JSON null (not the string "null") for anything not said."""
 
 
@@ -280,11 +318,9 @@ def _gemini_text(payload):
         parts = payload["candidates"][0]["content"]["parts"]
         return "".join(str(part.get("text", "")) for part in parts)
     except (KeyError, IndexError, TypeError):
-        feedback = payload.get("promptFeedback") if isinstance(payload, dict) else None
         raise GatewayError(
             200,
-            "Gemini response has no candidate text (promptFeedback=%s): %s"
-            % (json.dumps(feedback)[:200], json.dumps(payload)[:400]),
+            "Gemini response has no candidate text (promptFeedback or empty candidates)",
         ) from None
 
 
@@ -299,13 +335,13 @@ def extract(transcript):
     )
     try:
         payload = json.loads(raw.decode("utf-8"))
-    except ValueError as exc:
-        raise GatewayError(status, "Gemini response is not JSON (%s): %s" % (exc, raw.decode("utf-8", "replace")[:400])) from None
+    except ValueError:
+        raise GatewayError(status, "Gemini response is not JSON") from None
     text = _gemini_text(payload)
     try:
         obj = _parse_json_object(text)
-    except ValueError as exc:
-        raise GatewayError(status, "Gemini did not return a JSON object (%s); text: %s" % (exc, text[:300])) from None
+    except ValueError:
+        raise GatewayError(status, "Gemini did not return a JSON object") from None
     return normalize_extraction(obj)
 
 
@@ -346,14 +382,13 @@ def pinecone_request(method, path, body=None, timeout=None):
             timeout=DEFAULT_TIMEOUT if timeout is None else timeout,
         )
     except GatewayError as exc:
-        raise GatewayError(exc.status, exc.message.replace(base, "${PINECONE_GW}")) from None
+        raise GatewayError(exc.status, exc.message) from None
     try:
         return json.loads(raw.decode("utf-8"))
-    except ValueError as exc:
+    except ValueError:
         raise GatewayError(
             status,
-            "Pinecone response is not JSON for %s %s (%s): %s"
-            % (method, path, exc, raw.decode("utf-8", "replace")[:400]),
+            "Pinecone %s response is not JSON" % method,
         ) from None
 
 
@@ -370,7 +405,7 @@ def pinecone_upsert_documents(documents, index=None, namespace=DEFAULT_PINECONE_
     path = _pinecone_path(index or pinecone_index(), "/namespaces/%s/documents/upsert" % namespace)
     result = pinecone_request("POST", path, {"documents": list(documents)}, timeout=timeout)
     if not isinstance(result, dict) or not isinstance(result.get("upserted_count"), int):
-        raise GatewayError(200, "Pinecone upsert response has no upserted_count: %s" % json.dumps(result)[:400])
+        raise GatewayError(200, "Pinecone upsert response has no upserted_count")
     return result
 
 
@@ -397,5 +432,5 @@ def pinecone_search_documents(
     result = pinecone_request("POST", path, body, timeout=timeout)
     matches = result.get("matches") if isinstance(result, dict) else None
     if not isinstance(matches, list):
-        raise GatewayError(200, "Pinecone search response has no matches list: %s" % json.dumps(result)[:400])
+        raise GatewayError(200, "Pinecone search response has no matches list")
     return matches

@@ -12,26 +12,27 @@ On a Nigerian building site the extras are spoken, not written: *"Client wants 1
 
 | Proof | Date (UTC) | Live / Offline | Exact result |
 | - | - | - | - |
-| Full automated test suite, final code | 2026-12-29 | **Offline** (fake/stub gateways, no live calls) | **280/280 OK**, exit 0 — local venv (246.857 s), Sprite `.venv` **280/280 OK** (22.843 s); plain `py -3`: 195 OK + 85 web tests skipped, exit 0 |
-| Live E2E #4 — final build, scripted, sanitized | 2026-12-29 | **Live** Deepgram + Gemini + Pinecone + Box | **60/60 checks PASS**, exit 0 — details below |
-| Deploy + restart of the final build | 2026-12-29 00:50:26 | **Live** Sprite systemd | active, `MainPID=2428`, `NRestarts=0`; local login 200, external login 200, external `/try` 200, `/static/recorder.js` 200 |
-| Earlier live runs | 2026-12-26/27/28 | **Live** | TTS kill test **10/10**; real Nigerian voice **8/10**; Pinecone vs keyword **9/9 hit@1** each, top-1 agree **10/10**; Box folder proof + upload **HTTP 201**; Live E2E #1–#3 (core, Pinecone-first, builder-feedback build **28/28**); SIGKILL recovery → new PID in ~2 s |
+| Full automated test suite + 1000-case rerun, final code | 2026-12-29 | **Offline** (fake/stub gateways, no live calls) | **305/305 OK**, exit 0 — local venv (344.311 s), Sprite `.venv` **305/305 OK** (27.814 s); plain `py -3`: 206 OK + 99 web tests skipped (10.338 s), exit 0; `volume_test.py` **1000/1000 PASS**, 0 failed, exit 0 (2026-12-29T02:47:43Z) |
+| Live E2E #5 — financial-correctness + judge-demo build, scripted, sanitized | 2026-12-29 02:32:57–02:33:34 | **Live** Deepgram + Gemini + Pinecone + Box | **83/83 checks PASS**, exit 0 on attempt 3 (project `7e6ef9e955c0`) — details below; attempt 1 hit a transient 502 on the 2nd voice upload, attempt 2 (82/83) exposed the old sample-clip wording, fixed by a new sample clip |
+| Deploy + restart of the final build | 2026-12-29 02:32:39 | **Live** Sprite systemd | active, `MainPID=3427`, `NRestarts=0`; local login 200, external login 200, external `/try` 200, `/static/recorder.js` 200 |
+| Earlier live runs | 2026-12-26/27/28 + 2026-12-29 01:04 | **Live** | TTS kill test **10/10**; real Nigerian voice **8/10**; Pinecone vs keyword **9/9 hit@1** each, top-1 agree **10/10**; Box folder proof + upload **HTTP 201**; Live E2E #1–#4 (core, Pinecone-first, builder-feedback build **28/28**, pre-submission build **60/60**); SIGKILL recovery → new PID in ~2 s |
 | Users / revenue | 2026-12-28 | Field feedback (role-only, no names) | **10 builders replied, 8 completed approval/rejection, 1 stopped, 1 dashboard-only; stated WTP ₦2,000–15,000/month; zero paying users, zero revenue** |
 
-**Live E2E #4 (project `8df053ed0526`, sanitized script `runs/e2e_submission.py`, 3 voice calls):**
+**Live E2E #5 (project `7e6ef9e955c0`, sanitized script `runs/e2e_submission.py`, 5 voice calls, 2 Box uploads):**
+- **CSRF:** login sets the `oga_csrf` cookie; the builder page carries the hidden token; a builder POST and a multipart BOQ upload without the token → **403 Security check failed**, nothing changed.
 - CSV BOQ preview (nothing saved) → confirm 5 lines, NGN 3,168,000.00.
-- Request #5 (`case01.m4a`): `MORE_OF_ITEM`, socket outlet 2 extra, NGN 37,000.00, `search_engine=pinecone` no fallback. Transcript edited to `"we no need sockets again, comot 5"` → `UNSURE`, unpriced, never sent; restored → NGN 37,000.00 again. Send → resend: old link **410** on GET and POST, new link works.
-- Client page: brand "Chinedu Builders Ltd", transcript and internal reason hidden, `Your name` required (POST without name → **400**), optional voice-note audio **200** `audio/mp4`; GET page/audio never approves. Approve as "Ada Client" → receipt `.txt`/`.pdf` with "Decided by: Ada Client", Box zip `oga-said-8df053ed0526-request-5-approved.zip` (file id `2685164858346`), replay **410**.
-- Request #6 (`case05.m4a`): `MORE_OF_ITEM`, floor tiles 15 extra, NGN 247,500.00. Action `"do not add floor tiles"` → `UNSURE`; transcript `"comot 5 floor tiles again"` → `UNSURE` (`'comot' in the transcript`). Item `"tiles"` 45 total → `UNSURE` (matches lines 2 and 3); pick of a non-shown line → **400**; pick "Floor tiles 600x600" → `MORE_OF_ITEM`, excess 5 = NGN 82,500.00, draft.
-- **Cumulative ledger:** sockets "make it 10 total" → `IN_SCOPE`, **NGN 0.00** ("within the covered quantity 10 (BOQ 8 + approved extras 2)"), send refused **409**, no link; "12 total" → `MORE_OF_ITEM`, excess 2 = NGN 37,000.00 only. Approve as "Ada Client" → Box zip `oga-said-8df053ed0526-request-6-approved.zip` (file id `2685164968446`). Dashboard: **Original BOQ 3,168,000.00 + Approved Extras 74,000.00 = New Contract Sum 3,242,000.00**.
-- Public `/try`: page 200 with sample BOQ and limits, no login; POST `case05.m4a` → `MORE_OF_ITEM`, line 2 Floor tiles 600x600, **NGN 270,000.00**, no session cookie, DB row counts unchanged, temp files removed.
+- Request #11 (`case01.m4a`): `MORE_OF_ITEM`, socket outlet 2 extra, NGN 37,000.00, `search_engine=pinecone` no fallback; "Let the client hear the voice note" is **off by default**. Transcript `"we no need sockets again, comot 5"` → `UNSURE`, never sent; action `"We go use five bags less"` → `UNSURE`, unpriced; 5001-char edit → **400**; restored → NGN 37,000.00. Send → resend: old link **410** on GET and POST, both link rows `audio_share=0`.
+- Client page: brand "Chinedu Builders Ltd", transcript and reason hidden, `Your name` required (POST without name → **400**), **no** audio player (route **404**), GET never approves. Approve as "Ada Client" → receipts `.txt`/`.pdf` (1,471 bytes), Box zip `oga-said-7e6ef9e955c0-request-11-approved.zip` (file id `2685298603124`), replay **410**; edit and resend after approval → refused.
+- Request #12 (`case05.m4a`): `MORE_OF_ITEM`, floor tiles 15 extra, NGN 247,500.00. Removal action / `"comot 5 floor tiles again"` → `UNSURE`; `"tiles"` 45 total → `UNSURE` (matches lines 2 and 3); non-shown pick → **400**; pick "Floor tiles 600x600" → excess 5 = NGN 82,500.00. "make it 10 total" → `IN_SCOPE`, NGN 0.00, not sendable; "12 total" → `MORE_OF_ITEM`, excess 2 = NGN 37,000.00. **Send with audio sharing on** → sent page and card say the client can play the voice note; client page shows "Voice note (optional)", `/approve/<link>/audio` → **200** `audio/mp4` 91,998 bytes; GET never approves. Approve as "Ada Client" → Box zip `oga-said-7e6ef9e955c0-request-12-approved.zip` (file id `2685301125034`).
+- **Pending-total + stale price (the double-billing fix, live):** Request #13 (`case01.m4a`) edited to "12 total" → `MORE_OF_ITEM` excess 2 = NGN 37,000.00, draft. Its send while #12 was waiting → **409 Send refused** ("request #12 is already waiting for the client's decision on BOQ line 1; only one total-quantity request per BOQ line can be waiting at a time"). After #12 was approved (extras 2 → 4), sending #13 → **409 Price changed** ("was NGN 37,000.00, now NGN 0.00"), nothing sent, draft refreshed to `IN_SCOPE` NGN 0.00 ("within the covered quantity 12 (BOQ 8 + approved extras 4)"), kept as draft, no link, not sendable. Final dashboard: **Original BOQ 3,168,000.00 + Approved Extras 74,000.00 = New Contract Sum 3,242,000.00**.
+- Public `/try`: upload `case05.m4a` → `MORE_OF_ITEM`, NGN 270,000.00, plain words, client-card and receipt previews, no internal codes, no cookies, DB row counts unchanged, temp dir empty. **Sample button** (new clip) → `MORE_OF_ITEM`, line 2 Floor tiles 600x600, **NGN 270,000.00**, client-card preview ("Sample Builders Ltd (demo)") and receipt preview ("Decided by: Sample Client (made-up)", "Amount: NGN 270,000.00"), no cookie, nothing saved.
 
-Attempt 1 of E2E #4 (project `dd7d3eb98980`) returned **502** on the first voice upload (transient gateway error); a direct sanitized gateway diagnostic right after returned `TRANSCRIBE_OK`, `EXTRACT_OK`; the retry above passed 60/60.
+Attempt 1 of E2E #5 (project `b8f9d907a3f2`) passed 48/49 checks up to request 7's approval and Box upload (file id `2685287540680`), then the 2nd voice upload returned **502** (transient gateway error; no product change). Attempt 2 (project `c213079dc420`) passed **82/83**: the only failure was `try_sample_result` — live Deepgram transcribed the old sample clip as "We need 15 boxes of floor tiles for the living room." and Gemini read the quantity type as unclear, so the demo showed "not clear enough to price safely", no price and no previews. Fixed by replacing `static/sample-voice.wav` with a clip that says "Client wants fifteen extra boxes of floor tiles for the living room." (same Windows SAPI TTS, regenerated by `tools/make_audio.ps1`), updating the `/try` copy and the tests; attempt 3 passed 83/83.
 
 ### Lower-priority proof: 1000 stubbed cases (offline)
 
-- **1000 stubbed cases — 1000/1000 PASS, 0 failed, exit 0** (`volume_test.py`, 2026-12-29T01:19:11Z, seed 20261228, rerun on the final code): rules `R 300`, matching `M 110`, kobo `K 120`, security/links `S 130`, auth/isolation `A 160`, injection/XSS `I 120`, pipeline/UI `P 60`. Deterministic stubbed cases (fake voice/evidence/Pinecone, real FastAPI + SQLite on 127.0.0.1): **no live API calls**, so this is not live-voice accuracy.
-- Earlier runs (2026-12-27 23:26Z and 2026-12-28 01:36Z) were also 1000/1000 PASS, exit 0. Artifacts and SHA-256 hashes: [`docs/proofs.md`](docs/proofs.md) §6.
+- **1000 stubbed cases — 1000/1000 PASS, 0 failed, exit 0** (`volume_test.py`, 2026-12-29T02:47:43Z, seed 20261228, rerun on the final code): rules `R 300`, matching `M 110`, kobo `K 120`, security/links `S 130`, auth/isolation `A 160`, injection/XSS `I 120`, pipeline/UI `P 60`. Deterministic stubbed cases (fake voice/evidence/Pinecone, real FastAPI + SQLite on 127.0.0.1): **no live API calls**, so this is not live-voice accuracy.
+- Earlier runs (2026-12-27 23:26Z, 2026-12-28 01:36Z, 2026-12-29 01:19Z, 02:25Z and 02:47Z) were also 1000/1000 PASS, exit 0. Artifacts and SHA-256 hashes: [`docs/proofs.md`](docs/proofs.md) §6.
 
 Full tables, errata, artifacts and reproduction steps: [`docs/proofs.md`](docs/proofs.md).
 
@@ -42,7 +43,17 @@ Full tables, errata, artifacts and reproduction steps: [`docs/proofs.md`](docs/p
 - **Main pains reported:** verbal extras agreed on site; unpaid or argued variations cited at ₦65,000–520,000.
 - **Main requests (all built):** in-app recording, `.csv`/`.xlsx` BOQ preview import, WhatsApp share, branded receipts, approved-extras total, Pidgin/trade-slang handling.
 
-## What changed in the final pre-submission build (2026-12-29)
+## What changed in the financial-correctness + judge-demo build (Phase 3, 2026-12-29)
+
+1. **Total-quantity drafts can never bill twice** — the price is recomputed against the approved extras (BOQ qty + approved extra qty per line) **in the same DB transaction** when the builder sends and again when the client approves. If the amount changed, the send is refused (**409 Price changed**, nothing sent) and the draft is updated for the builder to re-check and resend; the approval is refused (**409 Not approved — the price changed**, nothing approved, nothing charged), the link is cancelled and the request goes back to draft. Only **one pending total-quantity request per BOQ line** can wait for a client decision at a time (a second send → **409 Send refused**); a rejected or expired request frees the slot. Edit, pick, price, resend and send after a decision are refused.
+2. **Gateway errors are sanitized everywhere** — no connector URL, internal address, connection id, bearer/API key or provider response body reaches a page, a DB row or a log line (`[gateway]`, `[address]`, `[connection]`, `[redacted]` placeholders, ≤ 300 chars). Pinecone fallback reasons and Box evidence errors are stored masked too.
+3. **More removal phrases → `UNSURE`, never charged** — "We go use five bags less", "Forget the five bags of cement", "Make we no buy that five bags cement", "Oga say we no add two sockets again" count as deduction wording in **both** the extracted action and the raw transcript: `UNSURE`, no amount, not sendable.
+4. **Public `/try` sample button + previews** — "Use the sample voice note" runs a built-in synthetic clip (`static/sample-voice.wav`: a client asks for fifteen extra boxes of floor tiles for the living room; the clip says "extra" so the live extractor prices it as an addition rather than an unclear quantity), shows the decision in plain words (no internal codes or raw timestamps), a preview of the client approval card and a preview of the receipt the client would get. Nothing is saved or sent.
+5. **Client audio sharing is the builder's choice** — checkbox on the send form ("Let the client hear the voice note (optional)"), **off by default**, stated clearly on the sent and decided cards; the client page shows the player only when the builder chose on, `/approve/<link>/audio` answers **404** otherwise, and the written transcript is never shown.
+6. **CSRF tokens on builder POSTs** — every builder POST (multipart uploads, send, resend, logout, edits, picks, pricing) needs the per-session token that matches the `oga_csrf` cookie; missing, wrong or another session's token → **403 Security check failed**, nothing changed. Client approval links, receipts and `/try` need no token.
+7. **Pinecone wording** — search returns BOQ **suggestions** (top 3); code rules decide the match and the price. Validation wording kept exactly: 10 builders replied, 8 completed approval/rejection, 1 stopped, 1 dashboard-only, WTP stated, zero paying users/revenue.
+
+## What changed in the final pre-submission build (Phase 2, 2026-12-29)
 
 1. **No double billing** — approved extras count toward the covered quantity (BOQ qty + approved extra qty per line, cumulative). 8 contracted sockets + 2 approved extra + "make it 10 total" → `IN_SCOPE`, NGN 0.00; "12 total" charges only the 2 over 10.
 2. **Matching** — "box floor tile" matches "Floor tiles 600x600"; "6 inch blocks" matches "Six inch sandcrete blocks" (packaging words stripped, number words and Pidgin/trade aliases handled).
@@ -60,21 +71,21 @@ Full tables, errata, artifacts and reproduction steps: [`docs/proofs.md`](docs/p
 1. **Builder login** — passcode only, `HttpOnly`/`SameSite=Lax`/`Secure`-behind-HTTPS session cookie, 12 h sliding session; 10 wrong attempts per 15 min per IP → 429.
 2. **BOQ import** — `.csv` or `.xlsx`, whole-file validation, preview with line count + total, nothing saved until Confirm.
 3. **Voice note** — hold-to-record or upload; Deepgram `nova-3` transcribes, Gemini `gemini-3.5-flash-lite` extracts fixed JSON at temperature 0. Transcript and CSV text are data, never instructions.
-4. **BOQ search** — Pinecone first, project-scoped, top 3; any error/timeout/empty result falls back to keyword search and the card says which engine answered.
+4. **BOQ suggestions** — Pinecone returns the closest BOQ lines (top 3, project-scoped) as suggestions only; any error/timeout/empty result falls back to keyword search and the card says which engine answered. **Code rules decide the match and the price** (`rules.decide` over the project's SQLite BOQ); neither the model nor the search engine ever sets a price.
 5. **Decision in code** — `MORE_OF_ITEM` / `NEW_ITEM` / `IN_SCOPE` / `UNSURE`, money in integer kobo; the model never sets a price. Totals measure against BOQ qty + approved extra qty; removal wording returns `UNSURE`.
 6. **Review, edit, pick, price** — plain-words card, editable fields and transcript, pick from shown BOQ lines, custom rate + optional fee; drafts only.
-7. **Send, approve, evidence** — single-use 72 h link (only its SHA-256 hash is stored), WhatsApp share, GET never approves, client name required, replay/expiry → 410; a zip with audio, transcript, price, decision and manifest goes to Box, retryable if the upload failed.
+7. **Send, approve, evidence** — single-use 72 h link (only its SHA-256 hash is stored), WhatsApp share, GET never approves, client name required, replay/expiry → 410; the price is re-checked against the approved extras in the same DB transaction at send and again at approval, and a changed amount is refused (never sent, never approved); a zip with audio, transcript, price, decision and manifest goes to Box, retryable if the upload failed.
 
 ## Honest limits
 
 - **Real-voice accuracy is 8/10 on n=10** (recorded 2026-12-27; both misses came from the transcript, not tuned since).
 - **No paying users, no revenue.** The 10-builder validation is self-reported, role-only feedback; the new fixes were tested offline and in one live E2E, not re-tested with those builders.
 - **Rate limits are in-memory and per-process** — a Sprite restart resets them; the right-most `X-Forwarded-For` entry is trusted because the platform edge appends the real client address.
-- **Single shared builder passcode**, no per-user accounts, no CSRF tokens (mitigated by `SameSite=Lax` and POST-only mutations).
+- **Single shared builder passcode**, no per-user accounts; every builder POST form carries a per-session CSRF token (double-submit cookie bound to the session hash), so a page without the token changes nothing.
 - **Cold boot untested**; kill/restart recovery was proven with SIGKILL and `systemctl restart`.
-- **Live coverage** = E2E #1–#4. Reject, expiry by the clock, Box-failure retry, login lockout and 413 are covered by offline tests with fakes/stub gateways (the 60-check E2E covers approve, hidden transcript/reason, name required, audio route, resend, pick, edit, ledger, `/try`).
+- **Live coverage** = E2E #1–#5. Reject, expiry by the clock, Box-failure retry, login lockout, 413, near-simultaneous sends/approvals and edit-after-approval are covered by offline tests with fakes/stub gateways (the 83-check E2E covers CSRF refusals, approve, hidden transcript/reason, name required, audio off-by-default and on-when-chosen, resend, pick, edit, ledger, pending-total refusal, stale-price refusal, `/try` upload and sample).
 - **In-app recording was not tested on a real phone microphone**; the live E2E used uploaded real voice recordings.
-- **The Try demo spends real Deepgram/Gemini quota** (bounded by its hourly limits); **Pinecone indexing is asynchronous** (a note uploaded immediately after BOQ import may fall back to keyword search).
+- **The Try demo spends real Deepgram/Gemini quota** (bounded by its hourly limits); **Pinecone indexing is asynchronous** (a note uploaded immediately after BOQ import may fall back to keyword search). The built-in sample clip is synthetic Windows SAPI TTS and says "extra" on purpose: an earlier wording ("We need fifteen boxes of floor tiles...") was read live as an unclear quantity type and showed no price.
 - **Receipts are plain** (stdlib text + ASCII-only PDF, no logo); **WhatsApp share** only opens the `wa.me` composer; **custom rates/fees** are entered by the builder.
 - **Private data is not in this repo**: real recordings, SQLite data, uploads, `runs/`, gateway URLs, folder settings and the passcode are excluded.
 
@@ -87,14 +98,14 @@ Python 3.12 local / 3.14 on Sprite; FastAPI + uvicorn + SQLite; server-rendered 
 | `app.py` | login/sessions/limits, dashboard totals, BOQ preview+confirm, recorder UI, review card/edit/pick/price, send/resend, `/try` demo, approval page + audio, receipts, retry evidence |
 | `rules.py`, `compare.py`, `keyword_search.py`, `money.py`, `boq.py` | deterministic matching + aliases, decision rules (ledger, removal, units), kobo math, BOQ parsing |
 | `store.py`, `evidence.py`, `receipt.py`, `gateway.py` | SQLite storage (hashed tokens, extras ledger, client name), evidence zip + Box upload, text/PDF receipts, connector client |
-| `boq_search.py`, `pinecone_search.py`, `static/recorder.js` | Pinecone-first search with keyword fallback, hold-to-record script |
-| `volume_test.py`, `tests/` | 1000-case offline/stubbed harness; 280 offline tests (35 new for this build in `tests/test_submission_fixes.py`) |
-| `docs/proofs.md`, `deploy/oga-said.service` | every run with dates, labels, counts, hashes; systemd unit (no secrets) |
+| `boq_search.py`, `pinecone_search.py`, `static/recorder.js`, `static/sample-voice.wav` | Pinecone-first search with keyword fallback, hold-to-record script, built-in `/try` sample clip (synthetic TTS) |
+| `volume_test.py`, `tests/` | 1000-case offline/stubbed harness; 305 offline tests (35 in `tests/test_submission_fixes.py`, 25 in `tests/test_phase3.py`) |
+| `tools/make_audio.ps1`, `docs/proofs.md`, `deploy/oga-said.service` | regenerates the synthetic clips incl. the sample clip; every run with dates, labels, counts, hashes; systemd unit (no secrets) |
 
 ```bash
 py -3 -m venv .venv
 ./.venv/Scripts/python.exe -m pip install -r requirements.txt
-./.venv/Scripts/python.exe -m unittest discover -s tests -p "test_*.py"   # 280 tests, exit 0
-py -3 -m unittest discover -s tests -p "test_*.py"                        # 195 OK + 85 skipped, exit 0
+./.venv/Scripts/python.exe -m unittest discover -s tests -p "test_*.py"   # 305 tests, exit 0
+py -3 -m unittest discover -s tests -p "test_*.py"                        # 206 OK + 99 skipped, exit 0
 ./.venv/Scripts/python.exe volume_test.py --out-dir runs                  # 1000/1000 PASS, exit 0
 ```

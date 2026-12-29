@@ -338,7 +338,7 @@ class BrandingAndReceiptTests(FeedbackWebTestCase):
         self.set_company(pid, "Chinedu Builders Ltd")
         self.import_boq(pid)
         _rid, card = self.make_card(pid, b"a-brand", CEMENT_TRANSCRIPT, CEMENT_40)
-        token, _sent = self.send_card(card)
+        token, _sent = self.send_card(card, share_audio=True)
         page = Client(self.base).get("/approve/" + token)
         self.assertEqual(page.status, 200, page.text)
         self.assertIn("<h2>Chinedu Builders Ltd</h2>", page.text)
