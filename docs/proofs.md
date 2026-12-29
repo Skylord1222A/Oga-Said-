@@ -1,6 +1,6 @@
 # Oga Said — proofs, test batches and reproduction
 
-Every number on this page comes from a recorded run on 2026-12-26/27/28 (UTC).
+Every number on this page comes from a recorded run on 2026-12-26/27/28/29 (UTC).
 Nothing is estimated or invented. Each batch is labelled **Live** (real
 Deepgram / Gemini / Pinecone / Box through Fly.io Sprites connectors) or
 **Offline** (local fakes, stub gateways, temp SQLite, no network).
@@ -8,6 +8,10 @@ The 2026-12-28 local runs were executed at 23:2x UTC on 2026-12-27.
 The builder-feedback build local tests + volume rerun were executed on
 2026-12-28 01:0x–01:36 UTC; its Sprite deploy/tests ran 2026-12-28 ~01:2x UTC;
 the service restart and live E2E ran 2026-12-28 23:07–23:11 UTC.
+The pre-submission fixes build was deployed and restarted on 2026-12-29
+00:50:26 UTC; its Sprite offline suite ran at ~00:51 UTC; its live E2E #4 ran
+01:03–01:05 UTC; its final local suites and 1000-case harness rerun ran
+01:1x–01:19 UTC.
 
 Raw artifacts live in the git-ignored `runs/` directory; their SHA-256 hashes
 are listed at the end so copies can be checked.
@@ -42,6 +46,15 @@ are listed at the end so copies can be checked.
 | Live E2E #3 (builder-feedback build), clean rerun | 2026-12-28 23:10:49–23:11:20 UTC | Live | **28/28 checks PASS**, `search_engine=pinecone` (no fallback), `MORE_OF_ITEM` NGN 37,000, edit→custom NGN 155,001 (fee NGN 5,000)→edit back→NGN 37,000, WhatsApp share link, receipts `.txt`/`.pdf`, Box zip `oga-said-36990e7c2539-request-4-approved.zip` (file id `2685060993588`), totals 4,686,000 + 37,000 = 4,723,000, replay **410** | **0** |
 | Secret/private-file scan + ignore audit (builder-feedback build) | 2026-12-28 | Offline | clean (43 commit-eligible files; see §3.3) | — |
 | Builder validation — pre-pilot builder replies (role-only, no names) | 2026-12-28 | Field feedback, self-reported (not usage, not live API) | **10 builders replied**: 8 completed approval/rejection, 1 stopped before client link, 1 dashboard-only; stated WTP **₦2,000–15,000/month**; **0 paying users, 0 revenue** | — |
+| Deployment of pre-submission fixes build + restart | 2026-12-29 00:50:26 UTC | Live (deploy only) | active, `MainPID=2428`, `NRestarts=0`; local login 200, local `/try` 200; external login 200, external `/try` 200, external `/static/recorder.js` 200 | — |
+| Automated test suite, Sprite `~/oga-said/.venv` (final pre-submission code) | 2026-12-29 ~00:51 UTC | Offline | **280/280 OK** (22.843 s) | **0** |
+| Live E2E #4 (final build), run 1 | 2026-12-29 01:03:08 UTC project create | Live | project `dd7d3eb98980`; **8/9 checks**: BOQ preview/confirm etc. passed, first voice upload returned **502** (transient gateway error), script exit 1; no request row created; sanitized output overwritten by the retry (not retained) | 1 |
+| Sanitized gateway diagnostic right after the 502 | 2026-12-29 01:03–01:04 UTC | Live | `TRANSCRIBE_OK len=42`, `EXTRACT_OK item=socket outlet qty=2 qtype=additional`, exit 0 | **0** |
+| Live E2E #4 (final build), clean rerun | 2026-12-29 01:04:15–01:04:51 UTC | Live | **60/60 checks PASS**, exit **0** — project `8df053ed0526`; see §2.13 | **0** |
+| Automated test suite, local Windows `.venv` (final pre-submission code) | 2026-12-29 01:1x UTC | Offline | **280/280 OK** (246.857 s, 0 skipped) | **0** |
+| Automated test suite, plain `py -3` (final pre-submission code) | 2026-12-29 01:1x UTC | Offline | **195 OK + 85 web tests skipped** (7.437 s) | **0** |
+| Volume + adversarial harness rerun on the final pre-submission code | 2026-12-29 01:19:11 UTC | Offline/stubbed | **1000/1000 PASS**, 0 failed — R 300, M 110, K 120, S 130, A 160, I 120, P 60 | **0** |
+| Secret/private-file scan (pre-submission fixes build) | 2026-12-29 | Offline | clean (see §3.6) | — |
 | Cold boot (Sprite reboot) | — | — | **not tested** | — |
 
 ---
@@ -296,6 +309,99 @@ the Sprite tests.
 | External login `https://fierce-amber-dragon-cam6c.sprites.app/builder/login` | HTTP **200** |
 | External `https://fierce-amber-dragon-cam6c.sprites.app/static/recorder.js` | HTTP **200** (`application/javascript`), CSP header present |
 
+### 2.12 Deploy of the pre-submission fixes build + restart — 2026-12-29 00:50:26 UTC, Live (deploy only)
+
+Changed files were sent to `/home/sprite/oga-said` with a tar stream over
+`sprite exec --stdin` (`EXTRACT_OK`; `__pycache__` and `tests/__pycache__`
+cleared): `app.py`, `compare.py`, `evidence.py`, `gateway.py`, `receipt.py`,
+`rules.py`, `store.py`, `tests/test_core_web.py`, `tests/test_feedback_web.py`,
+`tests/test_receipt.py`, `tests/test_submission_fixes.py`, `volume_test.py`.
+No live API call was made for the deploy or the Sprite tests.
+
+SHA-256 parity local == Sprite (confirmed for these files):
+
+| file | SHA-256 |
+| - | - |
+| `app.py` | `7658c5b2c95e28b3d2b0746d7fe02ccae309cd7e25b997861a18ad1d2e13deff` |
+| `rules.py` | `51260962445cda53bb225ba8a6cb7f6d59b745aab3ffb4790ff4b5974c0749ac` |
+| `compare.py` | `d0d29739e154be66000a879245824e78e8eb9d249d29e3b1eee4cbde7d4575cd` |
+| `store.py` | `2f121ec9b2edd7ced85ee9d230330a0a7e09c1a17c18143d19a2c10ac9bd94fd` |
+| `receipt.py` | `a733cacac80d4bf7257c09dbd07488ed78cea9dd1c5eaa11217a562d9c09e4d9` |
+| `evidence.py` | `8edfc7cb3c4b9d5f7f1c586c779705374e36b8455acfb194a5015baa6b40b363` |
+| `gateway.py` | `8abe03c0de1638b47d97f7a5bd79732e77783999ac7cf8e926852184bd3640dd` |
+| `tests/test_submission_fixes.py` | `51ad1123d8ea968e9edbe90cdb6798d8a6ed9dc2a5e5dafc02a6b040d54f8342` |
+| `volume_test.py` | `48857dd453606a28c1c17decaca386da5044729004357421227d85bb20a68b97` |
+
+| step | result |
+| - | - |
+| Sprite offline suite `.venv/bin/python -m unittest discover -s tests` (final code) | **Ran 280 tests in 22.843s … OK**, exit **0** |
+| `sudo systemctl restart oga-said.service` | active; `ActiveEnterTimestamp=Tue 2026-12-29 00:50:26 UTC`, `MainPID=2428`, `NRestarts=0` |
+| Local login / local `/try` on the Sprite | HTTP **200** / **200** |
+| External login / external `/try` / external `/static/recorder.js` | HTTP **200** / **200** / **200** |
+
+### 2.13 Live E2E #4 — pre-submission fixes build — 2026-12-29 01:03–01:05 UTC, Live (Deepgram + Gemini + Pinecone + Box)
+
+Script: `runs/e2e_submission.py` (git-ignored; reads the passcode from
+`OGASAID_PASSCODE`; scrubs passcode, approval tokens, gateway URLs, folder
+settings and `conn_` ids from its output). Sanitized output:
+`runs/e2e_submission.log` (hash in §6). Three live voice calls in total
+(`case01.m4a` → request 5, `case05.m4a` → request 6, `case05.m4a` once on
+`/try`) and two Box uploads; every edit, pick, ledger, resend, receipt and
+replay step runs through the app's own routes with no extra API calls. Before
+the live run the same script was dry-run against a local stub server (fake
+voice/evidence, keyword search) and passed 60/60 checks.
+
+**Run 1 (8/9 checks, exit 1 — transient gateway error).** Project
+`dd7d3eb98980` (created `2026-12-29T01:03:08.563304+00:00`): login, project,
+CSV preview (nothing saved) and confirm passed; the first voice upload
+returned **502 Gateway error** and no request row was created. A direct
+sanitized call of `gateway.transcribe` + `gateway.extract` on `case01.m4a`
+right after returned `TRANSCRIBE_OK len=42` and
+`EXTRACT_OK item=socket outlet qty=2 qtype=additional` (exit 0). No product
+change was needed. The failed attempt's console output was overwritten by the
+retry log and is not kept as an artifact.
+
+**Run 2 (clean rerun, 60/60 checks PASS, exit 0).** Project `8df053ed0526`
+(created `2026-12-29T01:04:15.687032+00:00`). Request 5 created
+`2026-12-29T01:04:46.928763+00:00`; request 6 created
+`2026-12-29T01:04:50.151475+00:00`.
+
+| check group | live result |
+| - | - |
+| Public Try page + login link (no login) | `GET /try` 200: "No passcode needed", "Demo only", "Sample BOQ (made-up demo data)", "3 tries per hour per visitor and 30 per hour in total", "up to 5.0 MB"; login page links `href='/try'` |
+| Login + project with company "Chinedu Builders Ltd" | 200 → project page with company name |
+| CSV BOQ preview (5 lines) | 200: "Nothing has been saved yet.", "Lines: 5", total NGN 3,168,000.00, 0 rows in `boq_lines` before confirm |
+| Confirm BOQ | 5 rows; dashboard totals 3,168,000.00 / 0.00 / 3,168,000.00 |
+| Request 5 (`case01.m4a`, after 30 s Pinecone wait) | `MORE_OF_ITEM`, socket outlet, 2 extra, line 1, **3,700,000 kobo (NGN 37,000.00)**, sendable, draft; `search_engine=pinecone`, no fallback |
+| Builder review card | plain-words summary, transcript textarea, "Save and re-check", "Nothing is sent automatically.", "Use this line", transcript shown, reason "on top of BOQ line 1" |
+| Edit transcript to "we no need sockets again, comot 5" | `UNSURE`, amount not priced, not sendable, reason "the note asks to remove, return or change work … in the transcript"; draft only, 0 links |
+| 5001-character transcript edit | **400** "Transcript must be 5000 characters or fewer. Nothing was changed."; row unchanged |
+| Restore transcript | `MORE_OF_ITEM`, 3,700,000 kobo, sendable, draft |
+| Send → link 5, resend → link 6 | send page has `class='share'` `wa.me` link and link twice; resend page "New approval link created…", "The earlier link has been cancelled and no longer works."; old link `expires_at` = resend time; old GET **410** "expired", old POST **410** "Nothing was changed."; request still sent |
+| Client page (new link) | 200, brand `<h2>Chinedu Builders Ltd</h2>`, Company row, amount NGN 37,000.00, `name='client_name'` required, "Voice note (optional)" with `src='/approve/<link>/audio'`; raw transcript, "What was said", "Builder's note", "What this means" and the reason fragment "on top of BOQ line" all absent; GET never approves |
+| Voice note audio route | `GET /approve/<link>/audio` 200, `audio/mp4`, 78,173 bytes, inline `voice-note…`; page still 200 after, link still unused |
+| Approve without name | **400** "Please enter your name (1-100 characters)… Nothing was changed."; link still unused |
+| Tampered link token | **404** "not valid" |
+| Approve as "  Ada   Client " | 200 "Approval recorded", "Decided by: Ada Client.", "uploaded to Box", receipt links, no retry button; link row: `approved`, `client_name="Ada Client"`, used/decided `2026-12-29T01:04:47.004647+00:00` |
+| Box evidence | `oga-said-8df053ed0526-request-5-approved.zip` (file id `2685164858346`), `evidence_status=uploaded` |
+| Receipts after decision | `.txt` 200 `text/plain`, filename `oga-said-receipt-request-5-approved.txt`, company / "Decision: APPROVED" / "Decided at" / "Decided by: Ada Client" / "Amount: NGN 37,000.00", no transcript, no token; `.pdf` 200 `application/pdf` 1,470 bytes, `%PDF-1.4`…`%%EOF`, "(Chinedu Builders Ltd) Tj", "(Decision: APPROVED) Tj", "(Decided by: Ada Client) Tj", "(Amount: NGN 37,000.00) Tj", no token |
+| Replay | GET and POST **410** "already been used"; 2 link rows, decision still approved by Ada Client |
+| Builder card/dashboard after request 5 | card: "Decided by: Ada Client.", "Evidence: uploaded", Box file id, transcript + reason still shown to the builder; totals 3,168,000.00 + 37,000.00 = 3,205,000.00 |
+| Request 6 (`case05.m4a`) | `MORE_OF_ITEM`, floor tiles 15 extra, line 3 Floor tiles 600x600, **24,750,000 kobo (NGN 247,500.00)**; `search_engine=pinecone`; pick lines shown [3, 2] |
+| Action "do not add floor tiles" | `UNSURE`, not priced, reason "… in the action" |
+| Transcript "we no need floor tiles again, comot 5" / "comot 5 floor tiles again" | `UNSURE`, not priced; reasons "… in the transcript" (matched "no need") and "… ('comot' in the transcript); treat it as a deduction — clarify the revised quantity with the builder" |
+| Restore transcript | `MORE_OF_ITEM`, 24,750,000 kobo, sendable |
+| Ambiguous item "tiles", 45 total box | `UNSURE` "item 'tiles' matches 2 BOQ lines (line 2, 3); ambiguous, ask which one"; pick line 99 **400** "Pick one of the closest BOQ lines shown for this request. Nothing was changed." |
+| Pick line 3 "Floor tiles 600x600" | `MORE_OF_ITEM`, excess 5, **8,250,000 kobo (NGN 82,500.00)**, draft only, 0 links |
+| Ledger: sockets "make it 10 total" | `IN_SCOPE`, line 1, billable 0, **amount 0**, "stated total 10 no is within the covered quantity 10 (BOQ 8 + approved extras 2) on line 1; no extra cost"; "Already covered by the contract quantity."; send **409** "Send refused", still draft, 0 links |
+| Ledger: sockets "make it 12 total" | `MORE_OF_ITEM`, excess 2, **3,700,000 kobo (NGN 37,000.00)**, "stated total 12 no exceeds covered quantity 10 (BOQ 8 + approved extras 2) on line 1 by 2; excess priced at NGN 18,500.00 each"; send → link 7 (`01:04:50.293449+00:00`) |
+| Client page 2 + approve | brand, billable "2 no", amount NGN 37,000.00, reason words "covered quantity"/"BOQ 8" absent; approve as "Ada Client" → 200, decided `01:04:50.304811+00:00`; Box zip `oga-said-8df053ed0526-request-6-approved.zip` (file id `2685164968446`) |
+| Dashboard final | **Original BOQ 3,168,000.00 + Approved Extras 74,000.00 = New Contract Sum 3,242,000.00**; card 2 "Decided by: Ada Client.", "Evidence: uploaded", no retry button |
+| Public `/try` POST (`case05.m4a`) | 200 "Demo result — nothing was saved and nothing was sent"; decision `MORE_OF_ITEM`; matched line 2: Floor tiles 600x600; **NGN 270,000.00**; keyword top-3 card; no `oga_session` cookie; DB row counts unchanged (`projects` 6, `requests` 6, `boq_lines` 42, `approval_links` 7 — includes earlier phases' projects); `data/try/` empty |
+
+Script summary lines: `E2E_SUBMISSION_CHECKS total=60 passed=60 failed=0`,
+`E2E_SUBMISSION_EXIT=0`.
+
 ---
 
 ## 3. Offline batches
@@ -523,6 +629,75 @@ offline/stubbed 1000-case harness (§3.2); they have **not** been re-tested with
 the 10 builders yet, so no post-build willingness-to-pay or usage claim is
 made. No paying users and no revenue are claimed.
 
+### 3.5 Pre-submission fixes — suites + 1000-case rerun — 2026-12-29, Offline
+
+All runs in this subsection use fake/stub gateways and temp SQLite on
+`127.0.0.1`; no live API calls are made. The code tested here is byte-identical
+to the Sprite deploy in §2.12 (SHA-256 parity listed there).
+
+What changed (uncommitted until the commit that adds this section):
+
+| area | change |
+| - | - |
+| `rules.py` | cumulative ledger: a "total" is measured against BOQ qty + approved `MORE_OF_ITEM` extras per line (`approved_extras`); removal/change wording in the action **or** transcript returns `UNSURE` ("treat it as a deduction"); unit aliases (piece/pc/pcs/no/number/…); `forced_line` for builder picks |
+| `compare.py` | packaging words stripped ("box floor tile" → floor tile), number words and aliases so "6 inch blocks" matches "Six inch sandcrete blocks" |
+| `store.py` | `approved_extras_by_line`, `update_draft_decision` (transcript-aware), `client_name` on links, `resend_link` (cancels older unused links), `latest_used_link` |
+| `app.py` | resend route, retry-evidence route, pick-BOQ-line route, transcript editing (≤ 5000 chars), `/approve/<link>/audio`, client name required (1–100 chars, trimmed, escaped), client page hides transcript/reason, public `/try` demo (sample BOQ, 3/h per IP, 30/h global, 5 MB, 413/429), login rate limit (10 failures / 15 min per IP, right-most `X-Forwarded-For`), request body limit (25 MB → 413), cookie `Secure` behind HTTPS |
+| `receipt.py`, `evidence.py` | receipts add "Decided by" and omit the transcript; `decision.json` includes `client_name` |
+| `gateway.py` | Gemini prompt lists Pidgin/Nigerian removal wording ("comot 5", "no need", "return 5 bags", "do not add") as change wording, never as an addition |
+| `tests/test_submission_fixes.py` (**new**, 35 tests) | 13 pure rule tests + 22 web tests covering fixes 1–9 |
+| `tests/test_core_web.py`, `tests/test_feedback_web.py`, `tests/test_receipt.py` | updated for the client-name field, hidden client-page transcript and "Decided by" receipts |
+| `volume_test.py` | approval POSTs now send `client_name`; login-failure loop uses distinct `X-Forwarded-For` addresses so the new per-IP lockout does not stop the loop |
+
+Final results on the final code:
+
+| environment | command | result | exit | log |
+| - | - | - | - | - |
+| Local Windows `.venv` (Python 3.12.1, FastAPI 0.168.5, uvicorn 0.58.0) | `.venv/Scripts/python.exe -m unittest discover -s tests` | **Ran 280 tests in 246.857s … OK** (0 skipped) | **0** | `runs/full_suite_venv_submission_final.log` |
+| Local plain `py -3` (Python 3.12.1, no FastAPI) | `py -3 -m unittest discover -s tests` | **Ran 195 tests in 7.437s … OK (skipped=85)** | **0** | `runs/full_suite_py3_submission_final.log` |
+| Sprite `fierce-amber-dragon` (Python 3.14.8) | `.venv/bin/python -m unittest discover -s tests` | **Ran 280 tests in 22.843s … OK** | **0** | §2.12 |
+| Volume + adversarial harness | `./.venv/Scripts/python.exe volume_test.py` | **1000/1000 PASS, 0 failed** — 2026-12-29T01:19:11Z, seed 20261228 — R 300, M 110, K 120, S 130, A 160, I 120, P 60 | **0** | `runs/volume_test_submission_final.log`, `runs/volume_test_20261229T011911Z.{json,csv}` |
+
+The 85 skipped tests on plain `py -3` are the FastAPI-dependent web classes:
+`test_core_web.py` 25 + `test_feedback_web.py` 38 + `test_submission_fixes.py`
+web class 22 = 85. The 280-test count is 245 + 35 new tests.
+
+What the 35 new tests cover (test names in `tests/test_submission_fixes.py`):
+
+| fix | tests |
+| - | - |
+| 1. Double billing / cumulative ledger | unit ledger tests (10 total with 2 approved extras → `IN_SCOPE` 0; 10 total without extras → excess 2; 12 total → excess 2; cumulative extras 4 → covered 12; string/junk/negative extras tolerated) + `test_double_billing_cumulative_ledger_end_to_end` (2 approved then "10 total" → 0, send refused 409; "12 total" → 2 = NGN 10,000.00; totals Original 2,815,250.00 + Extras 20,000.00 = 2,835,250.00), `test_rejected_or_pending_extras_do_not_cover_totals`, `test_cumulative_ledger_is_per_project` |
+| 2. Matching | box-floor-tile and 6-inch-blocks unit tests, 10 weak/wrong-match negatives, `test_matching_and_unit_aliases_in_web_flow` |
+| 3. Removal / Pidgin | 14 action-wording cases, 9 transcript phrasings, transcript wording overriding a neutral add action, SQL-like transcripts not treated as removal, removal beats `forced_line`, `test_removal_and_pidgin_notes_are_unsure_and_never_priced` (7 cases + positive control), `test_public_try_applies_removal_rule` |
+| 4. Units | 19 countable aliases accepted, true mismatches stay `UNSURE` (blocks vs bag/trip/box/kg/length; cement vs trip/box/kg/length/piece) |
+| 5. Builder correction | `test_builder_edit_transcript_redecides_and_never_auto_sends`, `test_builder_picks_boq_line_from_top3_and_redecides` |
+| 6. Public Try demo | `test_public_try_page_has_sample_boq_and_no_login_required`, `test_public_try_result_is_escaped_and_nothing_is_saved`, `test_public_try_input_validation_and_active_limit`, `test_public_try_rate_limit_per_ip_and_window_reset`, `test_public_try_global_hourly_limit`, `test_public_try_gateway_errors_are_mapped_and_temp_files_removed` |
+| 7. Client page | `test_client_page_shows_brand_hides_transcript_and_reason_and_requires_name`, `test_approval_page_hides_xss_payload_in_transcript`, `test_approval_audio_route` |
+| 8. Resend + retry Box | `test_resend_link_replaces_old_link_and_keeps_request_sent`, `test_retry_evidence_after_failed_or_unconfigured_box_upload` |
+| 9. Limits | `test_login_rate_limit_blocks_after_ten_failures_and_resets` (incl. spoofed multi-value `X-Forwarded-For`), `test_login_success_clears_failure_counter`, `test_builder_upload_size_limit_returns_413_and_saves_nothing` |
+
+Errata: the first 2026-12-29 harness run at 00:51:34Z (before the right-most
+`X-Forwarded-For` tweak in `client_ip`, an `app.py`-only change) was also
+1000/1000 PASS, exit 0; it is superseded by the 01:19:11Z rerun above. An
+earlier 00:48:43Z harness run failed 9 cases (A0087–A0095) because of a typo
+in the throwaway harness edit itself (`client` instead of `Client(base)`),
+fixed in `volume_test.py`; it is not a product result and is not cited.
+
+### 3.6 Security / private-file scan (pre-submission fixes build) — 2026-12-29, Offline
+
+Scope: the 14 changed/new files that are commit-eligible (`app.py`,
+`compare.py`, `evidence.py`, `gateway.py`, `receipt.py`, `rules.py`, `store.py`,
+`tests/test_core_web.py`, `tests/test_feedback_web.py`, `tests/test_receipt.py`,
+`tests/test_submission_fixes.py`, `volume_test.py`, `README.md`,
+`docs/proofs.md`), plus `git status` and `git check-ignore`. Checked for:
+passcode values, gateway/connector URLs and connection ids, API key shapes
+(`sk-`, `AIza`, `gsk_`, `pcsk_`, `Bearer`), PEM blocks, real approval tokens,
+`.env`/SQLite/real-audio files. Result: **clean** — only placeholder URLs
+(`https://gw.example/...`, `http://evil.example`, `127.0.0.1`), test-only
+passcode strings, and the public app URL. `runs/` (E2E scripts, logs, stub
+state) and `tests/audio-real/` are matched by `.gitignore` and are not
+committed.
+
 ---
 
 ## 4. Exit codes
@@ -572,10 +747,14 @@ made. No paying users and no revenue are claimed.
 ```bash
 py -3 -m venv .venv
 ./.venv/Scripts/python.exe -m pip install -r requirements.txt
-./.venv/Scripts/python.exe -m unittest discover -s tests -p "test_*.py" -v   # 245 OK, exit 0
-py -3 -m unittest discover -s tests -p "test_*.py"                            # 182 OK, 63 skipped, exit 0
+./.venv/Scripts/python.exe -m unittest discover -s tests -p "test_*.py" -v   # 280 OK, exit 0
+py -3 -m unittest discover -s tests -p "test_*.py"                            # 195 OK, 85 skipped, exit 0
 ./.venv/Scripts/python.exe volume_test.py --out-dir runs                      # 1000/1000 PASS, 0 failed, exit 0
 ```
+
+(The counts in the comments are for the final pre-submission fixes build,
+2026-12-29; the builder-feedback build of 2026-12-28 gave 245 / 182 + 63
+skipped, as listed in §1 and §3.1.)
 
 On Linux/Sprite the same is `python3 -m venv .venv && .venv/bin/python -m pip
 install -r requirements.txt && .venv/bin/python -m unittest discover -s tests -p
@@ -699,6 +878,32 @@ the WhatsApp share link → receipt before decision (409) → GET approval page
 check contract totals → replay GET/POST (410). Its sanitized output is in
 `runs/e2e_feedback.log` and summarised in §2.10.
 
+The pre-submission fixes E2E script lived in `runs/e2e_submission.py`
+(git-ignored, not committed; same sanitized pattern: reads secrets only from
+env, masks passcode, Box folder name/path, Box folder id, gateway URLs,
+`/approve/<id>` links and `conn_` ids before printing). It was first dry-run
+against a local stub server (`runs/_stub_server_e2e.py`, fake voice/evidence,
+`PINECONE_GW=""`) to check all 60 assertions without live quota, then run on
+the Sprite. It makes three live voice calls (case01, case05 on the builder
+side, case05 on `/try`), uses the same 5-line BOQ as the live project (NGN
+3,168,000.00), and runs 60 checks: `/try` anon page + login link → CSV preview
+(0 saved) + confirm → case01 `MORE_OF_ITEM` NGN 37,000.00 Pinecone → transcript
+edit to removal wording (`UNSURE`, "in the transcript") → 5001-char transcript
+rejected 400 → restore → Send → resend (old link 410 GET/POST) → client page
+(brand, hidden transcript/reason, audio block, name required, audio 200
+`audio/mp4`, tampered token 404) → approve as "Ada Client" → receipts, Box zip,
+replay 410, dashboard → case05 `MORE_OF_ITEM` NGN 247,500.00 → action removal
+wording `UNSURE` ("in the action") → transcript "we no need…" (`UNSURE`) →
+transcript "comot…" (`UNSURE`, "comot" in reason) → restore → item "tiles"
+45 total (`UNSURE`, "matches 2 BOQ lines") → pick 99 → 400 → pick 3 → excess 5
+= NGN 82,500.00 draft → sockets "10 total" → `IN_SCOPE` NGN 0.00, send 409 →
+"12 total" → excess 2 = NGN 37,000.00 → Send → approve → Box zip → dashboard
+3,168,000.00 + 74,000.00 = 3,242,000.00 → `/try` POST case05 NGN 270,000.00,
+no cookie, no DB rows, temp files removed. Its sanitized output is in
+`runs/e2e_submission.log` and summarised in §2.13. Attempt 1 of the live run
+returned a transient 502 on the first voice upload and its output was not
+retained (see §2.13).
+
 ---
 
 ## 6. Artifact hashes (SHA-256, `runs/` is git-ignored)
@@ -725,6 +930,12 @@ check contract totals → replay GET/POST (410). Its sanitized output is in
 | `full_suite_venv.log` | `1148147555ff36ed62551b87cf919565fc1a41e78a50237f3f589ac76edffebf` |
 | `full_suite_py3.log` | `9195f83c389611aa1ef3aeabb7313ea572ef694cae0633e57afc45fcff87aa68` |
 | `e2e_feedback.log` | `0f7841bdffce0f1fd5c801a10f2129249554ab0ef000766c68def346a7b8177e` |
+| `volume_test_20261229T011911Z.json` | `2af9f519cceaff5e7bf1d93133124a80c415ff50f0a8aea39bdc2a4e4e10da4b` |
+| `volume_test_20261229T011911Z.csv` | `a9b6b7c2d45288f347561728e0d5318e63304b9bed4995b099b8d95d3f9cb1d9` |
+| `volume_test_submission_final.log` | `7506d6e9b5e87f893dc6fb2dcd0ec827d953690b6a69b04bb2777f85828f86ef` |
+| `full_suite_venv_submission_final.log` | `4beb454265f1bd3916165b8cdbad561a486fbc27a5aeb68295c3e2115b6f2d15` |
+| `full_suite_py3_submission_final.log` | `0fe2d6c48c08eecfe06f54259717fddaa5c4851deb6b939602803368286cb035` |
+| `e2e_submission.log` | `4d59bd9d4fdabfaa1ef588f0c435971f919f835a510a68069c75cb191a0ea109` |
 
 The two `*_error.json` artifacts from the 2026-12-26 HTTP 404 attempts are also
 in `runs/` but contain the connector gateway URL, so they are intentionally not

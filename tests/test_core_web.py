@@ -201,13 +201,19 @@ class Client:
     def get(self, path, headers=None):
         return self.request("GET", path, headers=headers)
 
-    def post_form(self, path, fields):
+    def post_form(self, path, fields, headers=None):
         body = urllib.parse.urlencode(fields).encode("utf-8")
-        return self.request("POST", path, data=body, headers={"Content-Type": "application/x-www-form-urlencoded"})
+        merged = {"Content-Type": "application/x-www-form-urlencoded"}
+        if headers:
+            merged.update(headers)
+        return self.request("POST", path, data=body, headers=merged)
 
-    def post_multipart(self, path, files):
+    def post_multipart(self, path, files, headers=None):
         content_type, body = gateway.encode_multipart(fields=[], files=files)
-        return self.request("POST", path, data=body, headers={"Content-Type": content_type})
+        merged = {"Content-Type": content_type}
+        if headers:
+            merged.update(headers)
+        return self.request("POST", path, data=body, headers=merged)
 
     def login(self, passcode=PASSCODE):
         return self.post_form("/builder/login", {"passcode": passcode})
@@ -344,12 +350,16 @@ class FlowTests(CoreWebTestCase):
         self.assertIn("Opening this page does not approve anything", view.text)
         self.assertIn("NGN 340,000.00", view.text)
         self.assertIn("Cement (50kg bag)", view.text)
-        self.assertIn(CEMENT_TRANSCRIPT, view.text)
+        self.assertNotIn(CEMENT_TRANSCRIPT, view.text)  # raw transcript is hidden from the client
+        self.assertNotIn("What was said", view.text)
+        self.assertNotIn("Builder&#x27;s note", view.text)
+        self.assertNotIn("Builder's note", view.text)
+        self.assertIn("Your name", view.text)
         self.assertEqual(self.evidence.calls, [])
         self.assertEqual(self.query("SELECT status FROM requests WHERE id=?", (rid,))[0]["status"], "sent")
         self.assertIsNone(self.query("SELECT used_at FROM approval_links")[0]["used_at"])
 
-        decided = client.post_form("/approve/" + token, {"decision": "approved"})
+        decided = client.post_form("/approve/" + token, {"decision": "approved", "client_name": "Ada Client"})
         self.assertEqual(decided.status, 200, decided.text)
         self.assertIn("Approval recorded", decided.text)
         self.assertIn("uploaded to Box", decided.text)
@@ -384,8 +394,8 @@ class FlowTests(CoreWebTestCase):
         replay_get = client.get("/approve/" + token)
         self.assertEqual(replay_get.status, 410)
         self.assertIn("already been used", replay_get.text)
-        self.assertEqual(client.post_form("/approve/" + token, {"decision": "approved"}).status, 410)
-        self.assertEqual(client.post_form("/approve/" + token, {"decision": "rejected"}).status, 410)
+        self.assertEqual(client.post_form("/approve/" + token, {"decision": "approved", "client_name": "Ada Client"}).status, 410)
+        self.assertEqual(client.post_form("/approve/" + token, {"decision": "rejected", "client_name": "Ada Client"}).status, 410)
         self.assertEqual(len(self.evidence.calls), 1)
         self.assertEqual(self.query("SELECT status FROM requests WHERE id=?", (rid,))[0]["status"], "approved")
         self.assertEqual(self.query("SELECT decision FROM approval_links")[0]["decision"], "approved")
@@ -398,7 +408,7 @@ class FlowTests(CoreWebTestCase):
         token, _sent = self.send_card(card)
 
         client = Client(self.base)
-        decided = client.post_form("/approve/" + token, {"decision": "rejected"})
+        decided = client.post_form("/approve/" + token, {"decision": "rejected", "client_name": "Ada Client"})
         self.assertEqual(decided.status, 200, decided.text)
         self.assertIn("Rejection recorded", decided.text)
         self.assertEqual(len(self.evidence.calls), 1)
@@ -407,7 +417,7 @@ class FlowTests(CoreWebTestCase):
         self.assertEqual(row["status"], "rejected")
         self.assertEqual(row["evidence_status"], "uploaded")
         self.assertEqual(client.get("/approve/" + token).status, 410)
-        self.assertEqual(client.post_form("/approve/" + token, {"decision": "approved"}).status, 410)
+        self.assertEqual(client.post_form("/approve/" + token, {"decision": "approved", "client_name": "Ada Client"}).status, 410)
         self.assertEqual(len(self.evidence.calls), 1)
         self.assertIn("rejected", self.client.get(card).text)
 
@@ -575,7 +585,7 @@ class FlowTests(CoreWebTestCase):
 
         self.evidence.result = {"status": "failed", "file_id": None, "name": "x.zip", "error": "Box upload HTTP 500"}
         client = Client(self.base)
-        decided = client.post_form("/approve/" + token, {"decision": "approved"})
+        decided = client.post_form("/approve/" + token, {"decision": "approved", "client_name": "Ada Client"})
         self.assertEqual(decided.status, 200, decided.text)
         self.assertIn("Approval recorded", decided.text)
         self.assertIn("Box upload failed", decided.text)
@@ -592,7 +602,7 @@ class FlowTests(CoreWebTestCase):
         rid2, card2 = self.make_card(pid2, b"audio-cement-40", CEMENT_TRANSCRIPT, CEMENT_40)
         token2, _sent2 = self.send_card(card2)
         self.evidence.result = RuntimeError("boom")
-        boom = client.post_form("/approve/" + token2, {"decision": "rejected"})
+        boom = client.post_form("/approve/" + token2, {"decision": "rejected", "client_name": "Ada Client"})
         self.assertEqual(boom.status, 200, boom.text)
         self.assertIn("Rejection recorded", boom.text)
         row2 = self.query("SELECT * FROM requests WHERE id=?", (rid2,))[0]
@@ -608,7 +618,7 @@ class FlowTests(CoreWebTestCase):
         token, _sent = self.send_card(card)
         self.evidence.result = {"status": "not_configured", "file_id": None, "name": None, "error": "BOX_GW / BOX_FOLDER_ID not set"}
         client = Client(self.base)
-        decided = client.post_form("/approve/" + token, {"decision": "approved"})
+        decided = client.post_form("/approve/" + token, {"decision": "approved", "client_name": "Ada Client"})
         self.assertEqual(decided.status, 200)
         self.assertIn("Approval recorded", decided.text)
         self.assertIn("not uploaded to Box", decided.text)
@@ -650,7 +660,7 @@ class AdversarialTests(CoreWebTestCase):
         self.assertEqual(self.query("SELECT status FROM requests WHERE id=?", (rid,))[0]["status"], "sent")
         self.assertIsNone(self.query("SELECT used_at FROM approval_links")[0]["used_at"])
         # the link is still usable after all those attempts
-        ok = client.post_form("/approve/" + token, {"decision": "approved"})
+        ok = client.post_form("/approve/" + token, {"decision": "approved", "client_name": "Ada Client"})
         self.assertEqual(ok.status, 200)
         self.assertIn("Approval recorded", ok.text)
         self.assertEqual(len(self.evidence.calls), 1)
@@ -661,7 +671,7 @@ class AdversarialTests(CoreWebTestCase):
         tampered = ("A" if token[0] != "A" else "B") + token[1:]
         self.assertNotEqual(tampered, token)
         self.assertEqual(client.get("/approve/" + tampered).status, 404)
-        self.assertEqual(client.post_form("/approve/" + tampered, {"decision": "approved"}).status, 404)
+        self.assertEqual(client.post_form("/approve/" + tampered, {"decision": "approved", "client_name": "Ada Client"}).status, 404)
         self.assertEqual(client.get("/approve/" + token[:-1]).status, 404)
         self.assertEqual(client.get("/approve/" + token + "x").status, 404)
         self.assertEqual(client.get("/approve/" + "x" * 43).status, 404)
@@ -670,7 +680,7 @@ class AdversarialTests(CoreWebTestCase):
         self.assertEqual(self.query("SELECT status FROM requests WHERE id=?", (rid,))[0]["status"], "sent")
         # the real link is untouched
         self.assertEqual(client.get("/approve/" + token).status, 200)
-        self.assertEqual(client.post_form("/approve/" + token, {"decision": "approved"}).status, 200)
+        self.assertEqual(client.post_form("/approve/" + token, {"decision": "approved", "client_name": "Ada Client"}).status, 200)
 
     def test_expired_link_410_on_get_and_post_changes_nothing(self):
         pid, rid, card, token = self.prepare_sent_cement()
@@ -682,7 +692,7 @@ class AdversarialTests(CoreWebTestCase):
         expired_get = client.get("/approve/" + token)
         self.assertEqual(expired_get.status, 410)
         self.assertIn("expired", expired_get.text)
-        expired_post = client.post_form("/approve/" + token, {"decision": "approved"})
+        expired_post = client.post_form("/approve/" + token, {"decision": "approved", "client_name": "Ada Client"})
         self.assertEqual(expired_post.status, 410)
         self.assertIn("Nothing was changed", expired_post.text)
         self.assertEqual(self.evidence.calls, [])
@@ -767,10 +777,14 @@ class AdversarialTests(CoreWebTestCase):
         self.assertEqual(view.status, 200)
         self.assertNotIn("<script>alert", view.text)
         self.assertNotIn("<img src=x", view.text)
-        self.assertIn("&lt;script&gt;", view.text)
+        self.assertNotIn(transcript, view.text)  # raw transcript (with the script tag) is hidden
+        self.assertNotIn('alert("t")', view.text)
+        self.assertNotIn("DROP TABLE requests", view.text)
+        self.assertNotIn("What was said", view.text)
+        self.assertIn("&lt;script&gt;", view.text)  # BOQ description is still escaped on the page
         self.assertIn("NGN 340,000.00", view.text)
         self.assertNotIn("IN_SCOPE", view.text)
-        approved = client.post_form("/approve/" + token, {"decision": "approved"})
+        approved = client.post_form("/approve/" + token, {"decision": "approved", "client_name": "Ada Client"})
         self.assertEqual(approved.status, 200)
         self.assertEqual(self.evidence.calls[0]["request"]["amount_kobo"], 34000000)
 
@@ -810,7 +824,7 @@ class AdversarialTests(CoreWebTestCase):
 
         # approving A does not touch B
         client = Client(self.base)
-        ok_a = client.post_form("/approve/" + token_a, {"decision": "approved"})
+        ok_a = client.post_form("/approve/" + token_a, {"decision": "approved", "client_name": "Ada Client"})
         self.assertEqual(ok_a.status, 200, ok_a.text)
         self.assertEqual(self.query("SELECT status FROM requests WHERE id=?", (rid_a,))[0]["status"], "approved")
         self.assertEqual(self.query("SELECT status FROM requests WHERE id=?", (rid_b,))[0]["status"], "sent")
@@ -824,7 +838,7 @@ class AdversarialTests(CoreWebTestCase):
         self.assertIn("Project B", view_b.text)
         self.assertIn("NGN 99,990.00", view_b.text)
         self.assertNotIn("Project A", view_b.text)
-        ok_b = client.post_form("/approve/" + token_b, {"decision": "approved"})
+        ok_b = client.post_form("/approve/" + token_b, {"decision": "approved", "client_name": "Ada Client"})
         self.assertEqual(ok_b.status, 200)
         self.assertEqual(self.query("SELECT status FROM requests WHERE id=?", (rid_b,))[0]["status"], "approved")
         self.assertEqual(len(self.evidence.calls), 2)
@@ -1036,7 +1050,7 @@ class PineconeWebTests(CoreWebTestCase):
             self.assertEqual(matches[0]["matched_terms"], [])
 
             token, _sent = self.send_card(card)
-            decided = Client(self.base).post_form("/approve/" + token, {"decision": "approved"})
+            decided = Client(self.base).post_form("/approve/" + token, {"decision": "approved", "client_name": "Ada Client"})
             self.assertEqual(decided.status, 200, decided.text)
             self.assertEqual(self.evidence.calls[0]["request"]["search_engine"], "pinecone")
             self.assertEqual(self.evidence.calls[0]["request"]["amount_kobo"], 34000000)

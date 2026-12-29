@@ -72,7 +72,8 @@ CREATE TABLE IF NOT EXISTS approval_links (
     expires_at TEXT NOT NULL,
     used_at TEXT,
     decision TEXT,
-    decided_at TEXT
+    decided_at TEXT,
+    client_name TEXT
 );
 CREATE TABLE IF NOT EXISTS sessions (
     token_hash TEXT PRIMARY KEY,
@@ -162,6 +163,9 @@ def _ensure_columns(conn) -> None:
     project_columns = {row[1] for row in conn.execute("PRAGMA table_info(projects)").fetchall()}
     if "company_name" not in project_columns:
         conn.execute("ALTER TABLE projects ADD COLUMN company_name TEXT NOT NULL DEFAULT ''")
+    link_columns = {row[1] for row in conn.execute("PRAGMA table_info(approval_links)").fetchall()}
+    if "client_name" not in link_columns:
+        conn.execute("ALTER TABLE approval_links ADD COLUMN client_name TEXT")
 
 
 @contextmanager
@@ -262,6 +266,31 @@ def project_totals(conn, project_id) -> dict:
     }
 
 
+def approved_extras_by_line(conn, project_id) -> dict:
+    """Quantities already approved as MORE_OF_ITEM extras per BOQ line.
+
+    A later "make it 10 total" is measured against BOQ qty + these quantities,
+    so a total never re-bills what the client already approved.
+    """
+    rows = conn.execute(
+        "SELECT matched_line_no, billable_qty FROM requests"
+        " WHERE project_id=? AND status='approved' AND decision='MORE_OF_ITEM'"
+        " AND matched_line_no IS NOT NULL AND billable_qty IS NOT NULL",
+        (project_id,),
+    ).fetchall()
+    totals: dict[int, Decimal] = {}
+    for row in rows:
+        try:
+            qty = Decimal(str(row["billable_qty"]))
+        except Exception:
+            continue
+        if qty <= 0:
+            continue
+        line_no = int(row["matched_line_no"])
+        totals[line_no] = totals.get(line_no, Decimal("0")) + qty
+    return totals
+
+
 def list_boq(conn, project_id) -> list[dict]:
     rows = conn.execute(
         "SELECT line_no, description, unit, qty, rate_kobo, amount_kobo FROM boq_lines WHERE project_id=? ORDER BY line_no",
@@ -333,32 +362,55 @@ def set_new_item_price(conn, project_id, request_id, unit_rate_kobo, amount_kobo
             raise ConflictError("a unit rate can only be set on a draft NEW_ITEM request")
 
 
-def update_draft_decision(conn, project_id, request_id, *, extraction, decision) -> None:
-    """Builder edit of a draft: store the edited extraction and the fresh
-    decision (MORE_OF_ITEM is priced from the BOQ again; NEW_ITEM/UNSURE have
-    no price and need a custom rate). The request stays a draft and is never
-    sent from here."""
+def update_draft_decision(conn, project_id, request_id, *, extraction, decision, transcript=None) -> None:
+    """Builder edit of a draft: store the edited extraction (and transcript if
+    given) and the fresh decision (MORE_OF_ITEM is priced from the BOQ again;
+    NEW_ITEM/UNSURE have no price and need a custom rate). The request stays a
+    draft and is never sent from here."""
     with transaction(conn):
-        cursor = conn.execute(
-            "UPDATE requests SET extraction_json=?, decision=?, reason=?, notes_json=?,"
-            " matched_line_no=?, matched_description=?, billable_qty=?, unit_rate_kobo=?,"
-            " fee_kobo=0, amount_kobo=?, sendable=?"
-            " WHERE id=? AND project_id=? AND status='draft'",
-            (
-                json.dumps(extraction, ensure_ascii=False),
-                decision["decision"],
-                decision["reason"],
-                json.dumps(decision.get("notes") or [], ensure_ascii=False),
-                decision.get("matched_line_no"),
-                decision.get("matched_description"),
-                decision.get("billable_qty"),
-                decision.get("unit_rate_kobo"),
-                decision.get("amount_kobo"),
-                1 if decision.get("sendable") else 0,
-                request_id,
-                project_id,
-            ),
-        )
+        if transcript is None:
+            cursor = conn.execute(
+                "UPDATE requests SET extraction_json=?, decision=?, reason=?, notes_json=?,"
+                " matched_line_no=?, matched_description=?, billable_qty=?, unit_rate_kobo=?,"
+                " fee_kobo=0, amount_kobo=?, sendable=?"
+                " WHERE id=? AND project_id=? AND status='draft'",
+                (
+                    json.dumps(extraction, ensure_ascii=False),
+                    decision["decision"],
+                    decision["reason"],
+                    json.dumps(decision.get("notes") or [], ensure_ascii=False),
+                    decision.get("matched_line_no"),
+                    decision.get("matched_description"),
+                    decision.get("billable_qty"),
+                    decision.get("unit_rate_kobo"),
+                    decision.get("amount_kobo"),
+                    1 if decision.get("sendable") else 0,
+                    request_id,
+                    project_id,
+                ),
+            )
+        else:
+            cursor = conn.execute(
+                "UPDATE requests SET extraction_json=?, transcript=?, decision=?, reason=?, notes_json=?,"
+                " matched_line_no=?, matched_description=?, billable_qty=?, unit_rate_kobo=?,"
+                " fee_kobo=0, amount_kobo=?, sendable=?"
+                " WHERE id=? AND project_id=? AND status='draft'",
+                (
+                    json.dumps(extraction, ensure_ascii=False),
+                    transcript,
+                    decision["decision"],
+                    decision["reason"],
+                    json.dumps(decision.get("notes") or [], ensure_ascii=False),
+                    decision.get("matched_line_no"),
+                    decision.get("matched_description"),
+                    decision.get("billable_qty"),
+                    decision.get("unit_rate_kobo"),
+                    decision.get("amount_kobo"),
+                    1 if decision.get("sendable") else 0,
+                    request_id,
+                    project_id,
+                ),
+            )
         if cursor.rowcount != 1:
             raise ConflictError("only draft requests can be edited")
 
@@ -402,21 +454,21 @@ def delete_session(conn, token) -> None:
 
 # approval links ----------------------------------------------------------
 
-_LINK_SELECT = """
+_LINK_SELECT_COLUMNS = """
 SELECT l.id AS link_id, l.request_id, l.project_id, l.token_hash,
        l.created_at AS link_created_at, l.expires_at AS link_expires_at,
-       l.used_at, l.decision AS link_decision, l.decided_at,
+       l.used_at, l.decision AS link_decision, l.decided_at, l.client_name,
        r.status AS request_status, r.decision AS request_decision, r.reason,
        r.amount_kobo, r.unit_rate_kobo, r.fee_kobo, r.billable_qty, r.matched_line_no,
        r.matched_description, r.transcript, r.extraction_json,
-       r.created_at AS request_created_at, r.audio_name,
+       r.created_at AS request_created_at, r.audio_name, r.audio_path,
        r.evidence_status, r.evidence_file_id, r.evidence_name, r.evidence_error,
        p.name AS project_name, p.company_name AS company_name
 FROM approval_links l
 JOIN requests r ON r.id = l.request_id
 JOIN projects p ON p.id = l.project_id
-WHERE l.token_hash = ? AND l.project_id = r.project_id
 """
+_LINK_SELECT = _LINK_SELECT_COLUMNS + "WHERE l.token_hash = ? AND l.project_id = r.project_id\n"
 
 
 def send_request(conn, project_id, request_id, now) -> dict:
@@ -456,7 +508,7 @@ def get_link(conn, token):
     return dict(row) if row else None
 
 
-def claim_link(conn, token, decision, now) -> dict:
+def claim_link(conn, token, decision, now, client_name="") -> dict:
     """Atomically record the client's decision on a single-use link.
 
     Raises LinkNotFound / LinkExpired / LinkUsed (with only the facts needed
@@ -466,6 +518,9 @@ def claim_link(conn, token, decision, now) -> dict:
         raise StoreError("decision must be approved or rejected")
     if not token:
         raise LinkNotFound("invalid link")
+    clean_name = " ".join(str(client_name or "").split())
+    if not clean_name or len(clean_name) > 100:
+        raise StoreError("client name must be 1-100 characters")
     token_hash = hash_token(token)
     link = None
     conn.execute("BEGIN IMMEDIATE")
@@ -481,8 +536,9 @@ def claim_link(conn, token, decision, now) -> dict:
         if link["request_status"] != "sent":
             raise LinkUsed("already decided", link)
         cursor = conn.execute(
-            "UPDATE approval_links SET used_at=?, decision=?, decided_at=? WHERE id=? AND used_at IS NULL",
-            (iso(now), decision, iso(now), link["link_id"]),
+            "UPDATE approval_links SET used_at=?, decision=?, decided_at=?, client_name=?"
+            " WHERE id=? AND used_at IS NULL",
+            (iso(now), decision, iso(now), clean_name, link["link_id"]),
         )
         if cursor.rowcount != 1:
             raise LinkUsed("already used", link)
@@ -497,14 +553,57 @@ def claim_link(conn, token, decision, now) -> dict:
     link["used_at"] = iso(now)
     link["link_decision"] = decision
     link["decided_at"] = iso(now)
+    link["client_name"] = clean_name
     link["request_status"] = decision
     link["request_decision"] = decision
     return link
 
 
+def resend_link(conn, project_id, request_id, now) -> dict:
+    """Issue a fresh single-use approval link for a still-undecided sent
+    request. Older unused links stop working immediately (their expires_at is
+    set to now); the recorded decision timestamp stays the new link's."""
+    token = secrets.token_urlsafe(32)
+    expires = now + timedelta(hours=LINK_TTL_HOURS)
+    with transaction(conn):
+        req = conn.execute(
+            "SELECT * FROM requests WHERE id=? AND project_id=?", (request_id, project_id)
+        ).fetchone()
+        if req is None:
+            raise NotFoundError("request not found")
+        if req["status"] != "sent":
+            raise ConflictError(
+                "only a sent request waiting for the client can get a new link; this one is %s"
+                % req["status"]
+            )
+        conn.execute(
+            "UPDATE approval_links SET expires_at=? WHERE project_id=? AND request_id=?"
+            " AND used_at IS NULL AND expires_at > ?",
+            (iso(now), project_id, request_id, iso(now)),
+        )
+        link_cursor = conn.execute(
+            "INSERT INTO approval_links (request_id, project_id, token_hash, created_at, expires_at)"
+            " VALUES (?,?,?,?,?)",
+            (request_id, project_id, hash_token(token), iso(now), iso(expires)),
+        )
+        link_id = link_cursor.lastrowid
+    return {"token": token, "link_id": link_id, "created_at": iso(now), "expires_at": iso(expires)}
+
+
 def latest_link_for_request(conn, project_id, request_id):
     row = conn.execute(
         "SELECT * FROM approval_links WHERE project_id=? AND request_id=? ORDER BY id DESC LIMIT 1",
+        (project_id, request_id),
+    ).fetchone()
+    return dict(row) if row else None
+
+
+def latest_used_link(conn, project_id, request_id):
+    """The decided link row (with full request/project fields) for a request."""
+    row = conn.execute(
+        _LINK_SELECT_COLUMNS
+        + "WHERE l.project_id = ? AND l.request_id = ? AND l.used_at IS NOT NULL"
+        + " ORDER BY l.id DESC LIMIT 1\n",
         (project_id, request_id),
     ).fetchone()
     return dict(row) if row else None

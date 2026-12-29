@@ -59,9 +59,11 @@ class FeedbackWebTestCase(CoreWebTestCase):
         self.assertIsNotNone(match, resp.text)
         return match.group(1)
 
-    def approve_token(self, token, decision="approved"):
+    def approve_token(self, token, decision="approved", client_name="Ada Client"):
         client = Client(self.base)
-        resp = client.post_form("/approve/" + token, {"decision": decision})
+        resp = client.post_form(
+            "/approve/" + token, {"decision": decision, "client_name": client_name}
+        )
         self.assertEqual(resp.status, 200, resp.text)
         return client, resp
 
@@ -350,8 +352,15 @@ class BrandingAndReceiptTests(FeedbackWebTestCase):
             "<tr><th>Rework/chasing fee</th><td>none</td></tr>",
             "<tr><th>Amount</th><td>NGN 340,000.00</td></tr>",
             ">Approve</button>", ">Reject</button>",
+            "Your name",
+            "name='client_name'",
+            "/approve/%s/audio" % token,
         ):
             self.assertIn(expected, page.text)
+        self.assertNotIn(CEMENT_TRANSCRIPT, page.text)
+        self.assertNotIn("What was said", page.text)
+        self.assertNotIn("Builder&#x27;s note", page.text)
+        self.assertNotIn("Builder's note", page.text)
 
     def test_receipts_refused_before_decision_and_invalid_token_404(self):
         self.client.login()
@@ -395,12 +404,14 @@ class BrandingAndReceiptTests(FeedbackWebTestCase):
             "Chinedu Builders Ltd", "Oga Said - extra work decision receipt",
             "Decision: APPROVED", "Decided at: 2026-12-27T09:00:00+00:00",
             "Requested at: 2026-12-27T09:00:00+00:00",
+            "Decided by: Ada Client",
             "Amount: NGN 340,000.00", "Rework/chasing fee: none",
             "Matched BOQ line: line 1: Cement (50kg bag)",
-            "What was said: " + CEMENT_TRANSCRIPT,
         ):
             self.assertIn(expected, txt.text)
         self.assertNotIn(token, txt.text)
+        self.assertNotIn(CEMENT_TRANSCRIPT, txt.text)  # raw transcript is not in the receipt
+        self.assertNotIn("What was said", txt.text)
 
         pdf = client.get("/receipt/%s.pdf" % token)
         self.assertEqual(pdf.status, 200)
@@ -417,6 +428,8 @@ class BrandingAndReceiptTests(FeedbackWebTestCase):
         self.assertIn("(Decision: APPROVED) Tj", decoded)
         self.assertIn("(Amount: NGN 340,000.00) Tj", decoded)
         self.assertIn("(Decided at: 2026-12-27T09:00:00+00:00) Tj", decoded)
+        self.assertIn("(Decided by: Ada Client) Tj", decoded)
+        self.assertNotIn("forty extra bags", decoded)
         self.assertNotIn(token, decoded)
 
     def test_reject_flow_receipts_show_rejected(self):

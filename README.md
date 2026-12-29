@@ -4,160 +4,97 @@
 
 On a Nigerian building site the extras are spoken, not written: *"Client wants 15 box floor tile extra."* Oga Said hears that note, prices it against the signed BOQ, lets the builder check it, sends the client a single-use approval link, and files the audio, transcript, price and decision in Box — before the tiles are ordered.
 
----
+- **Live app:** https://fierce-amber-dragon-cam6c.sprites.app/builder/login — builder passcode submitted separately, never stored in this repo.
+- **Public demo (no passcode):** https://fierce-amber-dragon-cam6c.sprites.app/try — upload one voice note against a made-up sample BOQ; nothing is saved or sent.
+- **Judging without the passcode:** open `/try`, read the code and tests, and reproduce everything offline with the commands at the end.
 
-## Judge in 30 seconds
+## Proof first
 
-**Live app:** https://fierce-amber-dragon-cam6c.sprites.app/builder/login
-
-1. **Open the link** — the builder login page loads from the Sprite (port 8080, systemd service). No Fly.io account needed. If you are judging, the builder passcode is submitted separately and is never stored in this repo.
-2. **Sign in → open "Demo Duplex - Ibadan"** — the BOQ (8 priced lines) and Request #1: a real Nigerian voice note (*"Okay, client say add two sockets for Paulo"*) turned into `MORE_OF_ITEM`, 2 × NGN 18,500.00 = **NGN 37,000.00**, status `approved`, evidence `uploaded` to Box.
-3. **Check the audit trail** — the review card shows the plain-words summary, the transcript, extracted JSON, the closest BOQ lines, the code-computed price, the single-use link state, and the Box evidence file name. The approval link is one-way and single-use: replaying it returns **410**.
-4. **See the builder-feedback build** — on a project page: hold-to-record voice note (upload stays as fallback), `.csv`/`.xlsx` BOQ import with preview before anything is saved, Contract totals (Original BOQ + Approved Extras = New Contract Sum), a company name shown on the branded approval page, WhatsApp share for the 72 h single-use link, text + PDF receipts after approve/reject, custom-item rate + optional rework/chasing fee, editable review-card details (never auto-sent), and Pidgin/trade-slang handling (sockets, POP cornice, parlour, "Oga say make we add").
-5. **See the proofs** — every live run, offline test and reproduction command is in [`docs/proofs.md`](docs/proofs.md).
-
-Without the passcode you can still verify the public login page loads, inspect the source and test suite, and reproduce everything offline.
-
----
-
-## Proof table (true numbers, labelled)
-
-| Proof | Date | Live / Offline | Exact result |
+| Proof | Date (UTC) | Live / Offline | Exact result |
 | - | - | - | - |
-| Speech + extraction kill test, clean TTS clips (made-up data) | 2026-12-26 | **Live** Deepgram + Gemini | **10/10 PASS**, target ≥ 8, exit 0 |
-| Speech + extraction kill test, real Nigerian voice recordings (not TTS) | 2026-12-27 | **Live** Deepgram + Gemini | **8/10 PASS**, target ≥ 8, exit 0 |
-| Pinecone vs keyword BOQ search on the same 10 real-voice cases | 2026-12-27 | **Live** Pinecone connector | Both **9/9 hit@1** on the 9 material cases; empty control empty; top-1 agree **10/10**; exit 0 |
-| Volume + adversarial harness — 1000 deterministic cases | 2026-12-28 (23:26Z 27 Dec) | **Offline/stubbed** (fake voice/evidence/Pinecone; real FastAPI + SQLite on 127.0.0.1; no live API calls) | **1000/1000 PASS**, **0 failed**, exit 0 — R 300, M 110, K 120, S 130, A 160, I 120, P 60 |
-| Volume + adversarial harness rerun on the builder-feedback build | 2026-12-28 (01:36Z) | **Offline/stubbed** (same harness, same seed) | **1000/1000 PASS**, **0 failed**, exit 0 — R 300, M 110, K 120, S 130, A 160, I 120, P 60 |
-| Full automated test suite (before feedback build) | 2026-12-28 (23:2xZ 27 Dec) | **Offline** (fake/stub gateways; no live calls) | **185/185 OK**, exit 0 (local venv), **185/185 OK**, exit 0 (Sprite), `py -3`: 160 OK, 25 skipped, exit 0 |
-| Full automated test suite (builder-feedback build) | 2026-12-28 | **Offline** (fake/stub gateways; no live calls) | **245/245 OK**, exit 0 (local venv, 188.4 s), **245/245 OK**, exit 0 (Sprite, 16.2 s), `py -3`: 182 OK + 63 web tests skipped, exit 0 |
-| Box folder proof + upload check | 2026-12-26 | **Live** Box connector | Folder `/Oga Said` proven before writing; upload **HTTP 201**; `BOX CHECK: PASS`, exit 0 |
-| Live E2E #1 (core flow, browser) | 2026-12-27 | **Live** Deepgram + Gemini + Box | Real voice → `MORE_OF_ITEM` **NGN 37,000.00** → Send → phone **approved** → Box zip uploaded |
-| Live E2E #2 (Pinecone first, with fallback) | 2026-12-27 | **Live** Deepgram + Gemini + Pinecone + Box | `search_engine=pinecone`, no fallback → `MORE_OF_ITEM` **NGN 37,000.00** → approved → Box evidence uploaded → replay **410**; script exit 0 |
-| Live E2E #3 (builder-feedback build, scripted, sanitized) | 2026-12-28 (c4ed6ed0c253/request 3 harness run; 36990e7c2539/request 4 clean rerun) | **Live** Deepgram + Gemini + Pinecone + Box | Clean rerun: **28/28 checks PASS**, exit 0 — `.xlsx` preview (nothing saved) → confirm 8 lines, real voice `MORE_OF_ITEM` **NGN 37,000.00** with `search_engine=pinecone` (no fallback), edit to custom item → **NGN 155,001.00** (fee NGN 5,000.00), edit back → BOQ price again, Send → WhatsApp share link decodes to the approval URL, GET never approves, receipt **409** before decision, branded approval page, approve → receipt `.txt`/`.pdf` 200, Box zip `oga-said-36990e7c2539-request-4-approved.zip` (file id `2685060993588`), totals **4,686,000.00 + 37,000.00 = 4,723,000.00**, replay **410**; earlier harness run 25/28 (3 harness-check bugs, §2.10) also completed approve + Box upload |
-| Service kill / restart recovery | 2026-12-27 | **Live** Sprite systemd | `SIGKILL` → systemd restarted new PID in ~2 s, `NRestarts=1`, local + external login 200; manual restart also 200 |
-| Feedback build deploy + restart | 2026-12-28 | **Live** Sprite systemd | `sudo systemctl restart oga-said.service` → active, `MainPID=2325`, `NRestarts=0`; local login 200, external login 200, external `/static/recorder.js` 200 |
-| Cold boot (Sprite reboot) | — | **Not tested** | Boot-time recovery is unverified — stated as a limit |
-| Users / revenue | 2026-12-28 | Field feedback (role-only, no names) | **10 builders replied**; 8 completed approval/rejection, 1 stopped before client link, 1 dashboard-only; stated WTP **₦2,000–15,000/month**; **0 paying users, 0 revenue** |
+| Full automated test suite, final code | 2026-12-29 | **Offline** (fake/stub gateways, no live calls) | **280/280 OK**, exit 0 — local venv (246.857 s), Sprite `.venv` **280/280 OK** (22.843 s); plain `py -3`: 195 OK + 85 web tests skipped, exit 0 |
+| Live E2E #4 — final build, scripted, sanitized | 2026-12-29 | **Live** Deepgram + Gemini + Pinecone + Box | **60/60 checks PASS**, exit 0 — details below |
+| Deploy + restart of the final build | 2026-12-29 00:50:26 | **Live** Sprite systemd | active, `MainPID=2428`, `NRestarts=0`; local login 200, external login 200, external `/try` 200, `/static/recorder.js` 200 |
+| Earlier live runs | 2026-12-26/27/28 | **Live** | TTS kill test **10/10**; real Nigerian voice **8/10**; Pinecone vs keyword **9/9 hit@1** each, top-1 agree **10/10**; Box folder proof + upload **HTTP 201**; Live E2E #1–#3 (core, Pinecone-first, builder-feedback build **28/28**); SIGKILL recovery → new PID in ~2 s |
+| Users / revenue | 2026-12-28 | Field feedback (role-only, no names) | **10 builders replied, 8 completed approval/rejection, 1 stopped, 1 dashboard-only; stated WTP ₦2,000–15,000/month; zero paying users, zero revenue** |
 
-The 1000-case run found and fixed one real rule bug: removal/change instructions (e.g. *"remove 5 bags of cement"*) were previously priced as `MORE_OF_ITEM`; `rules.decide` now returns `UNSURE` (not sendable) for them, with a regression test. The fix was deployed to the Sprite (PID 2027, `NRestarts=0`, login 200 local + external).
+**Live E2E #4 (project `8df053ed0526`, sanitized script `runs/e2e_submission.py`, 3 voice calls):**
+- CSV BOQ preview (nothing saved) → confirm 5 lines, NGN 3,168,000.00.
+- Request #5 (`case01.m4a`): `MORE_OF_ITEM`, socket outlet 2 extra, NGN 37,000.00, `search_engine=pinecone` no fallback. Transcript edited to `"we no need sockets again, comot 5"` → `UNSURE`, unpriced, never sent; restored → NGN 37,000.00 again. Send → resend: old link **410** on GET and POST, new link works.
+- Client page: brand "Chinedu Builders Ltd", transcript and internal reason hidden, `Your name` required (POST without name → **400**), optional voice-note audio **200** `audio/mp4`; GET page/audio never approves. Approve as "Ada Client" → receipt `.txt`/`.pdf` with "Decided by: Ada Client", Box zip `oga-said-8df053ed0526-request-5-approved.zip` (file id `2685164858346`), replay **410**.
+- Request #6 (`case05.m4a`): `MORE_OF_ITEM`, floor tiles 15 extra, NGN 247,500.00. Action `"do not add floor tiles"` → `UNSURE`; transcript `"comot 5 floor tiles again"` → `UNSURE` (`'comot' in the transcript`). Item `"tiles"` 45 total → `UNSURE` (matches lines 2 and 3); pick of a non-shown line → **400**; pick "Floor tiles 600x600" → `MORE_OF_ITEM`, excess 5 = NGN 82,500.00, draft.
+- **Cumulative ledger:** sockets "make it 10 total" → `IN_SCOPE`, **NGN 0.00** ("within the covered quantity 10 (BOQ 8 + approved extras 2)"), send refused **409**, no link; "12 total" → `MORE_OF_ITEM`, excess 2 = NGN 37,000.00 only. Approve as "Ada Client" → Box zip `oga-said-8df053ed0526-request-6-approved.zip` (file id `2685164968446`). Dashboard: **Original BOQ 3,168,000.00 + Approved Extras 74,000.00 = New Contract Sum 3,242,000.00**.
+- Public `/try`: page 200 with sample BOQ and limits, no login; POST `case05.m4a` → `MORE_OF_ITEM`, line 2 Floor tiles 600x600, **NGN 270,000.00**, no session cookie, DB row counts unchanged, temp files removed.
 
-Full tables per case, artifacts, exit codes, errata and reproduction steps: [`docs/proofs.md`](docs/proofs.md).
+Attempt 1 of E2E #4 (project `dd7d3eb98980`) returned **502** on the first voice upload (transient gateway error); a direct sanitized gateway diagnostic right after returned `TRANSCRIBE_OK`, `EXTRACT_OK`; the retry above passed 60/60.
 
----
+### Lower-priority proof: 1000 stubbed cases (offline)
+
+- **1000 stubbed cases — 1000/1000 PASS, 0 failed, exit 0** (`volume_test.py`, 2026-12-29T01:19:11Z, seed 20261228, rerun on the final code): rules `R 300`, matching `M 110`, kobo `K 120`, security/links `S 130`, auth/isolation `A 160`, injection/XSS `I 120`, pipeline/UI `P 60`. Deterministic stubbed cases (fake voice/evidence/Pinecone, real FastAPI + SQLite on 127.0.0.1): **no live API calls**, so this is not live-voice accuracy.
+- Earlier runs (2026-12-27 23:26Z and 2026-12-28 01:36Z) were also 1000/1000 PASS, exit 0. Artifacts and SHA-256 hashes: [`docs/proofs.md`](docs/proofs.md) §6.
+
+Full tables, errata, artifacts and reproduction steps: [`docs/proofs.md`](docs/proofs.md).
 
 ## Builder validation (role-only, no names)
 
-Pre-pilot feedback from builders. It is recorded **role-only — no builder names, business names or contact details** are kept in this repo or docs. Numbers below are as reported by the builders; they are feedback, not usage or revenue.
+**10 builders replied, 8 completed approval/rejection, 1 stopped before the client link, 1 dashboard-only; stated willingness to pay ₦2,000–15,000 per month; zero paying users, zero revenue.** This is self-reported field feedback, not usage data; no names, business names or contact details are kept.
 
-| Measure | Reported result |
-| - | - |
-| Builders who replied | **10** |
-| Completed approval/rejection | **8** |
-| Stopped before client link | **1** |
-| Dashboard-only | **1** |
-| Stated willingness to pay | **₦2,000–15,000 per month** |
-| Paying users / revenue | **0 / ₦0** |
+- **Main pains reported:** verbal extras agreed on site; unpaid or argued variations cited at ₦65,000–520,000.
+- **Main requests (all built):** in-app recording, `.csv`/`.xlsx` BOQ preview import, WhatsApp share, branded receipts, approved-extras total, Pidgin/trade-slang handling.
 
-**Main pains reported:**
-- Verbal extras agreed on site.
-- Unpaid or argued variations, cited at **₦65,000–520,000**.
+## What changed in the final pre-submission build (2026-12-29)
 
-**Main requests (all built in the 2026-12-28 builder-feedback update):**
-- In-app voice recording — hold-to-record button on the project page; file upload stays as fallback
-- Excel BOQ import — `.csv` and `.xlsx`, validated and previewed before anything is saved
-- WhatsApp share — share button for the single-use client approval link
-- Branded PDF receipt — company name, timestamps, downloadable text + PDF receipt after approve/reject
-- Approved-extras total — Original BOQ + Approved Extras = New Contract Sum on the project page
-- Pidgin / trade-slang handling — sockets, POP cornice, parlour, "Oga say make we add"; builder review stays mandatory
-
-Validation is still **role-only** and **feedback, not revenue**: 0 paying users, ₦0 revenue.
-
----
-
-## Who it is for, and the business
-
-**Customer:** small and mid-size Nigerian builders, their site managers and quantity surveyors. They run projects on WhatsApp voice notes and a priced BOQ (Bill of Quantities), and lose money where verbal extras meet paper contracts.
-
-**Pain:**
-- Extra work is agreed on site by voice, then forgotten or disputed at settlement.
-- A site manager cannot price a variation on the spot without the BOQ rate.
-- Clients hesitate to pay for extras they never formally approved.
-- No clean evidence trail when a variation is challenged.
-
-**What Oga Said does:** turns the voice note into a priced variation against the contracted BOQ, keeps the model out of the money decision (deterministic rules, integer kobo), gets a single-use client approval, and archives audio + transcript + price + decision in Box.
-
-**Business model (hypothesis, not yet revenue):** per-active-project SaaS for builders/QS teams, with a WhatsApp Business intake in production; later a small fee per approved variation or an enterprise tier for developers with many sites. Next step after the hackathon is paid pilots with small Lagos/Ibadan/Abuja builders. **Zero paying users and zero revenue today.** Stated willingness to pay from the 10 validation replies is ₦2,000–15,000/month; that is a stated figure, not revenue.
-
----
+1. **No double billing** — approved extras count toward the covered quantity (BOQ qty + approved extra qty per line, cumulative). 8 contracted sockets + 2 approved extra + "make it 10 total" → `IN_SCOPE`, NGN 0.00; "12 total" charges only the 2 over 10.
+2. **Matching** — "box floor tile" matches "Floor tiles 600x600"; "6 inch blocks" matches "Six inch sandcrete blocks" (packaging words stripped, number words and Pidgin/trade aliases handled).
+3. **Removal / Pidgin wording** — "we no need cement again, comot 5", "return 5 bags", "do not add", "stop adding" in the **action or the transcript** → `UNSURE` deduction prompt, never priced as extra.
+4. **Units** — pieces/pc/pcs/nos/no/num/number/each/unit accepted for countable BOQ items; a true mismatch (bag vs trip, box, kg, length, piece) stays `UNSURE`.
+5. **Builder correction** — edit quantity/type/unit/action **and transcript** (≤ 5000 chars) on a draft and re-check; pick one of the shown top-3 BOQ lines ("Use this line"); custom rate + rework/chasing fee for `NEW_ITEM`. Every correction re-runs code rules and stays a draft — **never auto-sent**.
+6. **Public Try demo** (`/try`, no passcode) — same voice pipeline and code rules against a sample made-up BOQ; nothing saved or sent; limits 3 tries/hour/visitor, 30/hour in total, 5 MB per file, 413 on oversized uploads, **429** when limited.
+7. **Client approval page** — builder/company name as the brand, client must enter a name (1–100 chars) before Approve/Reject, raw transcript and internal reason hidden, optional voice-note playback (`/approve/<link>/audio`), 72 h single-use link.
+8. **Resend + retry** — resend creates a new link and cancels the old one (old link 410); failed/not-configured Box evidence can be retried after the decision without changing it.
+9. **Limits** — login blocked for 15 min after 10 wrong passcodes (right-most `X-Forwarded-For` used), request body limit 25 MB → 413, BOQ/audio upload limits, `Secure` cookie flag behind HTTPS.
+10. **Kept from the builder-feedback build** — hold-to-record voice note (upload fallback), CSV/XLSX BOQ preview+confirm, WhatsApp share link, branded text + PDF receipts after the decision, and Original BOQ + Approved Extras = New Contract Sum.
 
 ## How it works
 
-1. **Builder login** — passcode only, server-side session cookie, 12 h idle expiry that slides forward on builder activity (12 h timeout), `Secure` cookie flag behind HTTPS, `HttpOnly`/`SameSite=Lax`; one password field, big tap targets and responsive CSS for phones.
-2. **Project + company** — project name plus an optional company name (≤ 100 chars) shown on the branded approval page and receipts.
-3. **BOQ import** — `.csv` or `.xlsx` (stdlib-only reader; zip size/entry/DTD/traversal guards) with header `line_no,description,unit,qty,rate_ngn`. Upload validates the whole file and shows a **preview** with line count and total; **nothing is saved until Confirm**. Errors save nothing; previews are session+project bound, single-use and expire after 30 minutes.
-4. **Voice note** — hold the **Hold to record** button on the project page (MediaRecorder; one small static script, CSP `script-src 'self'`); a file upload stays as fallback. Deepgram `nova-3` transcribes; Gemini `gemini-3.5-flash-lite` extracts fixed JSON (`action`, `item`, `quantity`, `quantity_type`, `unit`, `location`, `who_asked`) at temperature 0. Transcript and CSV text are treated as data, never instructions. Pidgin/trade slang is mapped to plain items (sockets → socket outlet, POP cornice → POP ceiling cornice, parlour → living room) and add wording like "Oga say make we add" becomes an additional quantity — always with a builder-review note, never auto-sent.
-5. **BOQ search** — Pinecone Documents (BM25) first, project-scoped by `project_id` filter and `_id = "<project_id>:<line_no>"`, top 3. Any Pinecone error, timeout or empty result falls back to deterministic keyword search; the review card names the engine used.
-6. **Decision in code, not the model** — `MORE_OF_ITEM`, `NEW_ITEM`, `IN_SCOPE`, `UNSURE`; money in integer kobo (half-up). The model never sets a price or an amount. Removal/change wording in the note (e.g. "remove", "replace", "reduce", "comot", "no need") is never priced as extra work — it returns `UNSURE` for the builder to clarify.
-7. **Builder review, edit, custom rate** — the card leads with an "In plain words" summary instead of raw BOQ jargon. Any draft can be edited (item, quantity, extra-vs-total, unit, location, action, who asked); saving re-runs the rules and never auto-sends. `NEW_ITEM` immediately prompts for a **custom unit rate** plus an **optional rework/chasing fee** (amount = qty × rate + fee).
-8. **Send → WhatsApp** — Send creates a single-use approval link, 72 h expiry; only a SHA-256 hash is stored. The send page offers a **Share on WhatsApp** button whose `wa.me` text contains the same link.
-9. **Client approves or rejects** — opening the link (GET) never approves; only an explicit POST decision counts; replay or expiry → 410. The approval page is branded with the company name and shows requested/sent/expires timestamps, the fee and the amount.
-10. **Receipts + Contract totals** — after approve/reject the client (and builder) can download a text or minimal-PDF receipt (company, decision, timestamps, amount, transcript; no token in the receipt). The project page shows **Original BOQ + Approved Extras = New Contract Sum** (approved decisions only; draft/sent/rejected/IN_SCOPE extras are not counted).
-11. **Evidence to Box** — a zip with `audio/`, `transcript.txt`, `price.json` (now including company name and `fee_kobo`), `decision.json`, `manifest.json` (SHA-256 per file) is uploaded into the proven `/Oga Said` folder even if the decision path has already been recorded.
-
----
+1. **Builder login** — passcode only, `HttpOnly`/`SameSite=Lax`/`Secure`-behind-HTTPS session cookie, 12 h sliding session; 10 wrong attempts per 15 min per IP → 429.
+2. **BOQ import** — `.csv` or `.xlsx`, whole-file validation, preview with line count + total, nothing saved until Confirm.
+3. **Voice note** — hold-to-record or upload; Deepgram `nova-3` transcribes, Gemini `gemini-3.5-flash-lite` extracts fixed JSON at temperature 0. Transcript and CSV text are data, never instructions.
+4. **BOQ search** — Pinecone first, project-scoped, top 3; any error/timeout/empty result falls back to keyword search and the card says which engine answered.
+5. **Decision in code** — `MORE_OF_ITEM` / `NEW_ITEM` / `IN_SCOPE` / `UNSURE`, money in integer kobo; the model never sets a price. Totals measure against BOQ qty + approved extra qty; removal wording returns `UNSURE`.
+6. **Review, edit, pick, price** — plain-words card, editable fields and transcript, pick from shown BOQ lines, custom rate + optional fee; drafts only.
+7. **Send, approve, evidence** — single-use 72 h link (only its SHA-256 hash is stored), WhatsApp share, GET never approves, client name required, replay/expiry → 410; a zip with audio, transcript, price, decision and manifest goes to Box, retryable if the upload failed.
 
 ## Honest limits
 
-- **Real-voice accuracy is 8/10 on n=10.** Both misses came from the recording/transcript: case03's transcript says "two tip" where the expected answer is 3, and case07's transcript is garbled enough that Gemini returned `null`. Extraction was not tuned after the run, and the run was not repeated.
-- **No paying users, no revenue.** 10 builders replied in pre-pilot validation (role-only, no names): 8 completed approval/rejection, 1 stopped before the client link, 1 dashboard-only; stated WTP ₦2,000–15,000/month. No pilots or production usage yet.
-- **Builder validation is self-reported feedback, not usage data.** The pain range (unpaid/argued variations ₦65,000–520,000) and the feature requests are as reported by those 10 builders. The requested features (in-app recording, Excel/CSV BOQ preview import, WhatsApp share, branded PDF receipt, approved-extras total, Pidgin/trade-slang handling, custom rate + rework fee, plain-word review/edit, phone-friendly session) are now built and tested offline; they have not been re-tested with the 10 builders yet, so no post-build WTP or usage claim is made.
-- **Validation is role-only.** No builder names, business names or contact details are recorded in the repo or docs.
-- **Cold boot untested.** Kill/restart recovery was proven with SIGKILL and `systemctl restart`; the Sprite itself was not rebooted.
-- **Live path coverage.** Live E2E #3 covered approve, `.xlsx` preview/confirm, edit → custom rate + fee → back to BOQ price, WhatsApp share link, receipts (`.txt`/`.pdf`), contract totals and replay 410. Reject, Box-failure and expiry behaviour are covered only by offline tests with fakes/stub gateways.
-- **In-app recording was not tested on a real phone microphone.** The hold-to-record script is small vanilla MediaRecorder code with a file-upload fallback; its presence, CSP compatibility and no-network behaviour are asserted offline, and the live E2E used an uploaded real voice recording. Browser microphone permission prompts still need a real phone check.
-- **Receipts are plain and minimal.** Text receipt is UTF-8; the PDF is a stdlib-generated, single-font-size layout (Helvetica/Helvetica-Bold, ASCII only — non-ASCII characters are written as `?`), no logo image, and very long transcripts are truncated with a pointer to `price.json` in the evidence pack.
-- **WhatsApp share opens the WhatsApp composer** (`wa.me` prefilled text) — Oga Said does not send WhatsApp messages itself or read replies.
-- **Custom rates and rework/chasing fees are entered by the builder.** The app only validates the money format and does the arithmetic (qty × rate + fee, integer kobo); it does not judge whether a rate or fee is fair.
-- **Single shared builder passcode**, no per-user accounts, no CSRF tokens (mitigated by `SameSite=Lax` cookie and POST-only mutations), no rate limiting, no app-level HTTPS termination (the platform edge terminates TLS; the `Secure` cookie flag is set when the forwarded proto is https).
-- **Pinecone indexing is asynchronous.** A voice note uploaded immediately after BOQ import may fall back to keyword search; the engine and reason are recorded on the request.
-- **Private data is not in this repo.** Real voice recordings, the SQLite database, uploads, `runs/` artifacts, gateway URLs and the passcode are excluded. The TTS test clips are git-ignored too and can be regenerated with `tools/make_audio.ps1`; bring your own recordings for a real test.
+- **Real-voice accuracy is 8/10 on n=10** (recorded 2026-12-27; both misses came from the transcript, not tuned since).
+- **No paying users, no revenue.** The 10-builder validation is self-reported, role-only feedback; the new fixes were tested offline and in one live E2E, not re-tested with those builders.
+- **Rate limits are in-memory and per-process** — a Sprite restart resets them; the right-most `X-Forwarded-For` entry is trusted because the platform edge appends the real client address.
+- **Single shared builder passcode**, no per-user accounts, no CSRF tokens (mitigated by `SameSite=Lax` and POST-only mutations).
+- **Cold boot untested**; kill/restart recovery was proven with SIGKILL and `systemctl restart`.
+- **Live coverage** = E2E #1–#4. Reject, expiry by the clock, Box-failure retry, login lockout and 413 are covered by offline tests with fakes/stub gateways (the 60-check E2E covers approve, hidden transcript/reason, name required, audio route, resend, pick, edit, ledger, `/try`).
+- **In-app recording was not tested on a real phone microphone**; the live E2E used uploaded real voice recordings.
+- **The Try demo spends real Deepgram/Gemini quota** (bounded by its hourly limits); **Pinecone indexing is asynchronous** (a note uploaded immediately after BOQ import may fall back to keyword search).
+- **Receipts are plain** (stdlib text + ASCII-only PDF, no logo); **WhatsApp share** only opens the `wa.me` composer; **custom rates/fees** are entered by the builder.
+- **Private data is not in this repo**: real recordings, SQLite data, uploads, `runs/`, gateway URLs, folder settings and the passcode are excluded.
 
----
+## Tech, repo map, reproduce (last)
 
-## Tech (last)
-
-- **Runtime:** Python (3.12 local / 3.14 on Sprite), FastAPI 0.168.5, uvicorn 0.58.0, SQLite (WAL-free simple file, `BEGIN IMMEDIATE` for state changes), server-rendered HTML plus one small static script (`static/recorder.js`, loaded only on the project page; CSP `default-src 'none'`, `script-src 'self'`, `media-src 'self' blob:`), stdlib-only connector client, stdlib-only `.xlsx` reader and PDF writer (no new dependencies).
-- **External services (all through Fly.io Sprites connectors, no API keys in code/env):** Deepgram `nova-3`, Google Gemini `gemini-3.5-flash-lite`, Pinecone 2026-10 Documents API (`oga-said-boq` index, BM25 `text` field), Box Content API upload. WhatsApp share is a plain `wa.me` link, not an API integration.
-- **Deployment:** one Sprite (`fierce-amber-dragon`), systemd unit `deploy/oga-said.service`, port 8080, secrets only in a 0600 `service.env` outside the repo, `--no-access-log` so approval tokens never reach logs.
-- **Verification:** 245 offline tests (unit + stub-gateway pipeline + adversarial web tests, including 60 new tests for the builder-feedback build) plus a deterministic 1000-case offline/stubbed volume + adversarial harness (`volume_test.py`), and the live runs recorded in [`docs/proofs.md`](docs/proofs.md).
-
-### Repository map
+Python 3.12 local / 3.14 on Sprite; FastAPI + uvicorn + SQLite; server-rendered HTML with one static script (`static/recorder.js`, strict CSP); stdlib-only connector client, `.xlsx` reader and PDF writer. External services only through Sprites connectors: Deepgram `nova-3`, Gemini `gemini-3.5-flash-lite`, Pinecone 2026-10 Documents API, Box upload. Deployed as one systemd unit on Sprite `fierce-amber-dragon` (port 8080, secrets only in a 0600 `service.env` outside the repo).
 
 | path | what it is |
 | - | - |
-| `app.py` | FastAPI app: login/sessions, project dashboard totals, `.csv`/`.xlsx` BOQ preview+confirm, recorder UI, review card/edit, custom pricing, approval link + WhatsApp share, branded approval page, receipts, evidence |
-| `receipt.py` | stdlib text + minimal PDF receipts (post-decision only, no token inside) |
-| `static/recorder.js` | hold-to-record voice note script (upload file input stays as fallback) |
-| `gateway.py` | stdlib Sprites connector client (Deepgram, Gemini, Box, Pinecone) |
-| `boq_search.py` | Pinecone-first BOQ matching with keyword fallback |
-| `pinecone_search.py` | project-scoped Pinecone document upsert/search (2026-10 API) |
-| `pinecone_compare.py` | keyword vs Pinecone comparison on saved cases |
-| `keyword_search.py`, `compare.py`, `rules.py`, `money.py`, `boq.py` | deterministic matching (with Pidgin/trade-slang aliases), decision rules, kobo math, CSV/XLSX BOQ parsing |
-| `store.py`, `evidence.py` | SQLite storage, hashed tokens, sliding sessions, project totals, evidence zip + Box upload |
-| `killtest.py`, `box_check.py` | speech kill test and Box folder/upload check |
-| `volume_test.py` | deterministic 1000-case offline/stubbed volume + adversarial harness (rules, kobo, matching, fallback, auth/links, injection, isolation, new UI/BOQ/receipt checks) |
-| `deploy/oga-said.service` | systemd unit (no secrets) |
-| `tests/` | 245 offline tests; stub gateways, no network |
-| `tools/make_audio.ps1` | regenerates the made-up TTS clips |
-| `docs/proofs.md` | every run: date, live/offline label, exact counts, reproduction |
-
-### Quick reproduce (offline)
+| `app.py` | login/sessions/limits, dashboard totals, BOQ preview+confirm, recorder UI, review card/edit/pick/price, send/resend, `/try` demo, approval page + audio, receipts, retry evidence |
+| `rules.py`, `compare.py`, `keyword_search.py`, `money.py`, `boq.py` | deterministic matching + aliases, decision rules (ledger, removal, units), kobo math, BOQ parsing |
+| `store.py`, `evidence.py`, `receipt.py`, `gateway.py` | SQLite storage (hashed tokens, extras ledger, client name), evidence zip + Box upload, text/PDF receipts, connector client |
+| `boq_search.py`, `pinecone_search.py`, `static/recorder.js` | Pinecone-first search with keyword fallback, hold-to-record script |
+| `volume_test.py`, `tests/` | 1000-case offline/stubbed harness; 280 offline tests (35 new for this build in `tests/test_submission_fixes.py`) |
+| `docs/proofs.md`, `deploy/oga-said.service` | every run with dates, labels, counts, hashes; systemd unit (no secrets) |
 
 ```bash
 py -3 -m venv .venv
 ./.venv/Scripts/python.exe -m pip install -r requirements.txt
-./.venv/Scripts/python.exe -m unittest discover -s tests -p "test_*.py" -v   # 245 tests, exit 0
-py -3 -m unittest discover -s tests -p "test_*.py"                            # 182 OK + 63 skipped, exit 0
-./.venv/Scripts/python.exe volume_test.py --out-dir runs                      # 1000/1000 PASS, exit 0
+./.venv/Scripts/python.exe -m unittest discover -s tests -p "test_*.py"   # 280 tests, exit 0
+py -3 -m unittest discover -s tests -p "test_*.py"                        # 195 OK + 85 skipped, exit 0
+./.venv/Scripts/python.exe volume_test.py --out-dir runs                  # 1000/1000 PASS, exit 0
 ```

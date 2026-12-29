@@ -32,6 +32,7 @@ LINK = {
     "request_created_at": "2026-12-27T09:00:00+00:00",
     "project_name": "Lekki Duplex",
     "company_name": "Chinedu Builders Ltd",
+    "client_name": "Ada Client",
 }
 
 
@@ -64,23 +65,27 @@ class TextReceiptTests(unittest.TestCase):
             "Chinedu Builders Ltd", "Oga Said - extra work decision receipt",
             "Project: Lekki Duplex (id abc123def456)", "Request: #7",
             "Decision: APPROVED", "Decided at: 2026-12-27T10:00:00+00:00",
+            "Decided by: Ada Client",
             "Requested at: 2026-12-27T09:00:00+00:00",
             "Work claimed: cement", "Matched BOQ line: line 1: Cement (50kg bag)",
             "Billable quantity: 40 bags", "Unit rate: NGN 8,500.00",
             "Rework/chasing fee: NGN 50.00", "Amount: NGN 340,050.00",
-            "What was said: We need forty extra bags of cement for the slab.",
         ):
             self.assertIn(expected, text)
         self.assertNotIn("token", text.lower())
+        self.assertNotIn("forty extra bags", text)  # raw transcript is not on the receipt
+        self.assertNotIn("What was said", text)
+        self.assertNotIn("Builder's note", text)
 
     def test_rejection_and_no_company_no_fee(self):
         link = dict(LINK, link_decision="rejected", decided_at="2026-12-28T08:30:00+00:00",
-                    company_name="", fee_kobo=0, amount_kobo=34000000)
+                    company_name="", client_name="", fee_kobo=0, amount_kobo=34000000)
         text = receipt.build_text_receipt(link)
         self.assertIn("Decision: REJECTED", text)
         self.assertIn("Decided at: 2026-12-28T08:30:00+00:00", text)
         self.assertIn("Rework/chasing fee: none", text)
         self.assertTrue(text.startswith("Oga Said - extra work decision receipt"))
+        self.assertNotIn("Decided by", text)
 
     def test_new_item_without_matched_line(self):
         link = dict(LINK, matched_line_no=None, matched_description=None,
@@ -108,7 +113,10 @@ class PdfReceiptTests(unittest.TestCase):
         self.assertIn("(Decision: APPROVED) Tj", content)
         self.assertIn("(Amount: NGN 340,050.00) Tj", content)
         self.assertIn("(Decided at: 2026-12-27T10:00:00+00:00) Tj", content)
+        self.assertIn("(Decided by: Ada Client) Tj", content)
         self.assertIn("(Oga Said - extra work decision receipt) Tj", content)
+        self.assertNotIn("forty extra bags", content)
+        self.assertNotIn("What was said", content)
         self.assertNotIn("token", content.lower())
 
     def test_pdf_escapes_parentheses_backslash_and_non_ascii(self):
@@ -121,8 +129,8 @@ class PdfReceiptTests(unittest.TestCase):
         obj.encode("ascii")
         self.assertTrue(blob.startswith(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n"))
 
-    def test_long_transcript_is_truncated_with_note(self):
-        link = dict(LINK, transcript="word " * 2000)
+    def test_long_fields_are_truncated_with_note(self):
+        link = dict(LINK, project_name="word " * 2000)
         blob = receipt.build_pdf_receipt(link)
         obj = pdf_objects(blob)[6]
         self.assertIn("truncated; see price.json", obj)

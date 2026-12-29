@@ -1627,11 +1627,15 @@ def gen_auth_link(h, world):
         "test_passcode_123", "test-passcode-124", "x" * 100, "<script>alert(1)</script>",
         "' OR '1'='1", "null", "undefined", "0",
     ]
-    for attempt in attempts:
-        def fn(attempt=attempt):
+    for idx, attempt in enumerate(attempts):
+        def fn(attempt=attempt, idx=idx):
             before = world.query("SELECT COUNT(*) AS n FROM sessions")[0]["n"]
             client = Client(base)
-            resp = client.post_form("/builder/login", {"passcode": attempt})
+            # distinct source IP per attempt so the login rate limit (10 per IP) is not hit
+            resp = client.post_form(
+                "/builder/login", {"passcode": attempt},
+                headers={"X-Forwarded-For": "198.51.100.%d" % (idx + 1)},
+            )
             req(resp.status == 401, "wrong passcode %r -> %s" % (attempt, resp.status))
             req("Wrong passcode" in resp.text)
             req(resp.headers.get("set-cookie") is None, "cookie set on wrong passcode")
@@ -1820,7 +1824,7 @@ def gen_auth_link(h, world):
     for k in range(11, 20):
         erid, etok = elinks[k]
         def expired_post(k=k, erid=erid, etok=etok):
-            r = Client(base).post_form("/approve/" + etok, {"decision": "approved"})
+            r = Client(base).post_form("/approve/" + etok, {"decision": "approved", "client_name": "Ada Client"})
             req(r.status == 410, "expired POST %d -> %s" % (k, r.status))
             req("Nothing was changed" in r.text)
             req(world.query("SELECT status FROM requests WHERE id=?", (erid,))[0]["status"] == "sent")
@@ -1835,7 +1839,7 @@ def gen_auth_link(h, world):
         decision = "approved" if i < 10 else "rejected"
         def replay(decision=decision, rrid=rrid, rtok=rtok):
             client = Client(base)
-            r1 = client.post_form("/approve/" + rtok, {"decision": decision})
+            r1 = client.post_form("/approve/" + rtok, {"decision": decision, "client_name": "Ada Client"})
             req(r1.status == 200, "first decision status %s" % r1.status)
             word = "Approval" if decision == "approved" else "Rejection"
             req(word + " recorded" in r1.text and "uploaded to Box" in r1.text)
@@ -1843,7 +1847,7 @@ def gen_auth_link(h, world):
             req(r2.status == 410, "replay GET status %s" % r2.status)
             req("already been used" in r2.text)
             other = "rejected" if decision == "approved" else "approved"
-            r3 = client.post_form("/approve/" + rtok, {"decision": other})
+            r3 = client.post_form("/approve/" + rtok, {"decision": other, "client_name": "Ada Client"})
             req(r3.status == 410, "replay POST status %s" % r3.status)
             req("Nothing was changed" in r3.text)
             row = world.query("SELECT status, evidence_status FROM requests WHERE id=?", (rrid,))[0]
@@ -1934,7 +1938,7 @@ def gen_auth_link(h, world):
     for i, (brid, btok) in enumerate(blinks):
         def still_usable(brid=brid, btok=btok):
             client = Client(base)
-            r = client.post_form("/approve/" + btok, {"decision": "approved"})
+            r = client.post_form("/approve/" + btok, {"decision": "approved", "client_name": "Ada Client"})
             req(r.status == 200, "link usable after invalid posts -> %s" % r.status)
             req("Approval recorded" in r.text)
             req(world.query("SELECT status FROM requests WHERE id=?", (brid,))[0]["status"] == "approved")
@@ -2077,7 +2081,7 @@ def gen_injection_isolation(h, world):
             token = world.token_from_sent(sent)
             client = Client(world.base)
             view = client.get("/approve/" + token)
-            approve = client.post_form("/approve/" + token, {"decision": "approved"})
+            approve = client.post_form("/approve/" + token, {"decision": "approved", "client_name": "Ada Client"})
             row2 = world.query("SELECT * FROM requests WHERE id=?", (rid,))[0]
             calls = [c for c in world.evidence.calls if c["request"]["id"] == rid]
             tables = {r["name"] for r in world.query("SELECT name FROM sqlite_master WHERE type='table'")}
@@ -2088,15 +2092,21 @@ def gen_injection_isolation(h, world):
                 and "HOSTILE-FIELD-MARKER" not in view.text
                 and "Approval recorded" in approve.text
                 and "uploaded to Box" in approve.text
-                and esc_text(transcript) in view.text
+                and "Decided by: Ada Client" in approve.text
+                and "name='client_name'" in view.text
+                and transcript not in view.text and esc_text(transcript) not in view.text
+                and "What was said" not in view.text and "Builder's note" not in view.text
                 and row2["status"] == "approved"
                 and row2["evidence_status"] == "uploaded"
                 and len(calls) == 1 and calls[0]["request"]["amount_kobo"] == 34000000
+                and calls[0]["decision"]["client_name"] == "Ada Client"
                 and {"projects", "boq_lines", "requests", "approval_links", "sessions"} <= tables
             )
             try:
                 if approve_ok:
-                    _payload_escaped(view.text, payload, "approval page")
+                    _page_safe(view.text, "approval page")
+                    if any(ch in payload for ch in "<>&\"'"):
+                        req(payload not in view.text, "approval page: raw payload present")
             except AssertionError as exc:
                 approve_ok = False
                 approve_detail = str(exc)
@@ -2172,7 +2182,7 @@ def gen_injection_isolation(h, world):
             sent_b = builder.post_form(card_b + "/send", {})
             token_b = world.token_from_sent(sent_b)
             client = Client(world.base)
-            approve_a = client.post_form("/approve/" + token_a, {"decision": "approved"})
+            approve_a = client.post_form("/approve/" + token_a, {"decision": "approved", "client_name": "Ada Client"})
             row_a3 = world.query("SELECT status FROM requests WHERE id=?", (rid_a,))[0]
             row_b3 = world.query("SELECT status FROM requests WHERE id=?", (rid_b,))[0]
             view_b = client.get("/approve/" + token_b)
@@ -2230,7 +2240,7 @@ def gen_web_pinecone(h, world):
             sent = builder.post_form(card + "/send", {})
             token = world.token_from_sent(sent)
             client = Client(base)
-            ok = client.post_form("/approve/" + token, {"decision": "approved"})
+            ok = client.post_form("/approve/" + token, {"decision": "approved", "client_name": "Ada Client"})
             replay = client.get("/approve/" + token)
             row = world.query("SELECT * FROM requests WHERE id=?", (rid,))[0]
             calls = [c for c in world.evidence.calls if c["request"]["id"] == rid]
@@ -2289,7 +2299,7 @@ def gen_web_pinecone(h, world):
                 mk_extraction("cement", 40, "additional", "bag"))
             page = builder.get(card)
             token = world.token_from_sent(builder.post_form(card + "/send", {}))
-            ok = Client(base).post_form("/approve/" + token, {"decision": "approved"})
+            ok = Client(base).post_form("/approve/" + token, {"decision": "approved", "client_name": "Ada Client"})
             row = world.query("SELECT * FROM requests WHERE id=?", (rid,))[0]
             calls = [c for c in world.evidence.calls if c["request"]["id"] == rid]
             matches = json.loads(row["keyword_json"])
@@ -2580,7 +2590,7 @@ def gen_web_pinecone(h, world):
             token_a = world.token_from_sent(builder.post_form(card_a + "/send", {}))
             token_b = world.token_from_sent(builder.post_form(card_b + "/send", {}))
             client = Client(base)
-            approve_a = client.post_form("/approve/" + token_a, {"decision": "approved"})
+            approve_a = client.post_form("/approve/" + token_a, {"decision": "approved", "client_name": "Ada Client"})
             row_a3 = world.query("SELECT status FROM requests WHERE id=?", (rid_a,))[0]
             row_b3 = world.query("SELECT status FROM requests WHERE id=?", (rid_b,))[0]
             calls_a = [c for c in world.evidence.calls if c["request"]["id"] == rid_a]

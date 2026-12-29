@@ -68,6 +68,7 @@ def build_evidence_zip(request_row, audio_bytes, decision_info):
         "request_id": request_id,
         "decision": client_decision,
         "decided_at": decided_at,
+        "client_name": decision_info.get("client_name") or "",
         "via": "single-use approval link",
     }
 

@@ -54,6 +54,28 @@ def _contains(haystack, needle):
     return any(haystack[i:i + width] == needle for i in range(len(haystack) - width + 1))
 
 
+def _subsequence(haystack, needle):
+    """True when every needle token appears in haystack, in order (gaps allowed)."""
+    if not needle or len(needle) > len(haystack):
+        return False
+    remaining = iter(haystack)
+    return all(token in remaining for token in needle)
+
+
+# Packaging / counting words said with an item ("box floor tile", "5 bags of
+# cement") are not part of the material name, so they are ignored on both
+# sides while grades and sizes ("sharp", "6 inch", "40kg") still must match.
+_PACKAGING_WORDS = frozenset({
+    "box", "bag", "sack", "pack", "packet", "pkt", "carton", "tin", "roll",
+    "piece", "pc", "pcs", "nos", "unit", "each", "set",
+})
+
+
+def _strip_packaging(tokens):
+    stripped = tuple(t for t in tokens if t not in _PACKAGING_WORDS)
+    return stripped or tuple(tokens)
+
+
 # Trade-slang / Pidgin wording -> plain BOQ wording (both directions are tried
 # as phrase substitutions on normalized tokens; sizes and grades still have to
 # match because only these exact phrases are rewritten).
@@ -97,21 +119,23 @@ def _alias_variants(tokens):
 
 
 def item_matches(expected_item, got_item):
-    """Expected tokens must equal the got tokens or appear in order inside them.
-    e.g. expected "tiles" matches got "floor tiles"; expected "sharp sand" does
-    NOT match got "sand" (material grade was said and must not be dropped).
-    Trade slang is expanded with fixed phrase aliases (sockets, POP cornice,
-    parlour) before the same ordered match is applied."""
+    """Expected tokens must appear in order inside the got tokens (adjacent or
+    with extra words between, e.g. "6 inch blocks" in "Six inch sandcrete
+    blocks") or equal them. e.g. expected "tiles" matches got "floor tiles";
+    expected "sharp sand" does NOT match got "sand" (material grade was said
+    and must not be dropped). Packaging/counting words ("box", "bag") are
+    ignored on both sides. Trade slang is expanded with fixed phrase aliases
+    (sockets, POP cornice, parlour) before the same ordered match is applied."""
     expected = normalize_text(expected_item)
     got = normalize_text(got_item)
     if not expected:
         return not got
     if not got:
         return False
-    got_variants = _alias_variants(got)
-    for exp in _alias_variants(expected):
+    got_variants = _alias_variants(list(_strip_packaging(got)))
+    for exp in _alias_variants(list(_strip_packaging(expected))):
         for variant in got_variants:
-            if variant == exp or _contains(variant, exp):
+            if variant == exp or _contains(variant, exp) or _subsequence(variant, exp):
                 return True
     return False
 

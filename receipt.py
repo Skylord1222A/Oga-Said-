@@ -36,6 +36,7 @@ def receipt_lines(link) -> list[str]:
     lines = []
     if company:
         lines.append(company)
+    client_name = " ".join(str(link.get("client_name") or "").split())
     lines.extend([
         "Oga Said - extra work decision receipt",
         "",
@@ -44,6 +45,10 @@ def receipt_lines(link) -> list[str]:
         "Decision: %s" % str(decision).upper(),
         "Decided at: %s" % (link.get("decided_at") or ""),
         "Requested at: %s" % (link.get("request_created_at") or link.get("link_created_at") or ""),
+    ])
+    if client_name:
+        lines.append("Decided by: %s" % client_name)
+    lines.extend([
         "",
         "Work claimed: %s" % item,
         "Matched BOQ line: %s" % matched,
@@ -51,9 +56,6 @@ def receipt_lines(link) -> list[str]:
         "Unit rate: %s" % _kobo_text(link.get("unit_rate_kobo")),
         "Rework/chasing fee: %s" % (_kobo_text(link.get("fee_kobo")) if link.get("fee_kobo") else "none"),
         "Amount: %s" % _kobo_text(link.get("amount_kobo")),
-        "",
-        "What was said: %s" % (link.get("transcript") or "(empty)"),
-        "Builder's note: %s" % (link.get("reason") or ""),
         "",
         "Recorded via the single-use approval link. Opening the link never approves; "
         "only the client's Approve or Reject choice is recorded.",

@@ -9,7 +9,7 @@ priced as extra work (it goes to UNSURE instead).
 """
 from __future__ import annotations
 
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 import compare
 from money import MoneyError, format_kobo, parse_qty, qty_text, qty_times_rate_kobo
@@ -30,8 +30,9 @@ _NUMBER_WORDS = {
 }
 
 _UNIT_ALIASES = {
-    "pc": "piece", "pcs": "piece", "piece": "piece",
-    "nos": "no", "no": "no", "num": "no",
+    "pc": "piece", "pcs": "piece", "piece": "piece", "pieces": "piece",
+    "nos": "piece", "no": "piece", "num": "piece", "number": "piece", "numbers": "piece",
+    "nr": "piece", "each": "piece", "ea": "piece", "unit": "piece", "units": "piece",
     "sqm": "m2", "m2": "m2", "squaremetre": "m2", "squaremeter": "m2",
     "cum": "m3", "m3": "m3", "cubicmetre": "m3",
     "kgs": "kg", "kilogram": "kg", "kilograms": "kg",
@@ -69,7 +70,22 @@ _CHANGE_PREFIXES = (
 )
 _CHANGE_PHRASES = (
     ("take", "out"), ("take", "off"), ("instead", "of"), ("no", "longer"),
-    ("no", "need"), ("no", "dey"), ("waka", "comot"),
+    ("no", "need"), ("not", "need"), ("no", "dey"), ("waka", "comot"),
+    ("do", "not"), ("don", "t"), ("never", "add"), ("not", "add"), ("stop", "add"),
+    ("stop", "adding"), ("send", "back"), ("take", "back"), ("bring", "back"),
+    ("give", "back"),
+)
+# Transcript-side removal/return wording is deliberately narrower than the
+# action-side check: transcripts are free text (and can carry SQL-ish data
+# like "DROP TABLE"), so only clear removal words and "return <number>" count.
+_TRANSCRIPT_CHANGE_PHRASES = (
+    ("no", "need"), ("not", "need"), ("no", "longer"), ("no", "dey"),
+    ("do", "not"), ("don", "t"), ("never", "add"), ("not", "add"), ("stop", "add"),
+    ("stop", "adding"), ("send", "back"), ("take", "back"), ("bring", "back"),
+    ("give", "back"), ("waka", "comot"),
+)
+_TRANSCRIPT_CHANGE_PREFIXES = (
+    "comot", "remove", "remov", "deduct", "cancel", "subtract", "reduc", "minus",
 )
 # Nigerian Pidgin add wording: only used to resolve an "unknown" quantity_type
 # when the action clearly says "let us add ...". Builder review stays mandatory.
@@ -80,17 +96,52 @@ _PIDGIN_ADD_PHRASES = (
 )
 
 
+def _phrase_intent(tokens, phrases):
+    width = len(tokens)
+    for phrase in phrases:
+        n = len(phrase)
+        for i in range(width - n + 1):
+            if tuple(tokens[i:i + n]) == phrase:
+                return " ".join(phrase)
+    return None
+
+
+def _return_intent(tokens):
+    """'return 5 bags' / 'return the 5 bags' -> deduction wording."""
+    width = len(tokens)
+    for i, token in enumerate(tokens):
+        if token != "return":
+            continue
+        nxt = tokens[i + 1] if i + 1 < width else ""
+        if nxt.isdigit():
+            return "return " + nxt
+        if nxt in ("the", "those", "that", "dis", "dese", "di") and i + 2 < width and tokens[i + 2].isdigit():
+            return "return %s %s" % (nxt, tokens[i + 2])
+    return None
+
+
 def _change_intent(action):
     tokens = compare.normalize_text(action)
-    for i in range(len(tokens) - 1):
-        pair = (tokens[i], tokens[i + 1])
-        if pair in _CHANGE_PHRASES:
-            return " ".join(pair)
+    found = _phrase_intent(tokens, _CHANGE_PHRASES)
+    if found:
+        return found
     for token in tokens:
         for prefix in _CHANGE_PREFIXES:
             if token.startswith(prefix):
                 return token
-    return None
+    return _return_intent(tokens)
+
+
+def _transcript_change_intent(transcript):
+    tokens = compare.normalize_text(transcript)
+    found = _phrase_intent(tokens, _TRANSCRIPT_CHANGE_PHRASES)
+    if found:
+        return found
+    for token in tokens:
+        for prefix in _TRANSCRIPT_CHANGE_PREFIXES:
+            if token.startswith(prefix):
+                return token
+    return _return_intent(tokens)
 
 
 def _pidgin_add_intent(action):
@@ -119,8 +170,17 @@ def _result(decision, reason, *, matched_line=None, billable_qty=None, unit_rate
     }
 
 
-def decide(extraction: dict, boq_lines: list[dict]) -> dict:
-    """Decide the category for one extraction against the project's BOQ lines."""
+def decide(extraction: dict, boq_lines: list[dict], transcript=None,
+           approved_extras=None, forced_line=None) -> dict:
+    """Decide the category for one extraction against the project's BOQ lines.
+
+    transcript: the raw note text, checked (narrowly) for remove/return wording
+    in addition to the extracted action.
+    approved_extras: {line_no: Decimal} of quantities already approved as
+    MORE_OF_ITEM on this project, so a later "total" is measured against the
+    covered quantity (BOQ + approved extras) and never billed twice.
+    forced_line: a BOQ line the builder picked; skips item matching.
+    """
     item = _clean_text(extraction.get("item"))
     unit = _clean_text(extraction.get("unit"))
     qtype = str(extraction.get("quantity_type") or "").strip().lower()
@@ -133,14 +193,21 @@ def decide(extraction: dict, boq_lines: list[dict]) -> dict:
 
     action = _clean_text(extraction.get("action"))
     change = _change_intent(action) if action else None
+    source = "action"
+    if not change and transcript:
+        change = _transcript_change_intent(transcript)
+        source = "transcript"
     if change:
         return _result(
             UNSURE,
-            "the note asks to remove or change work (%r); clarify the revised quantity with the builder"
-            % change,
+            "the note asks to remove, return or change work (%r in the %s); treat it as a deduction — "
+            "clarify the revised quantity with the builder" % (change, source),
         )
 
-    matches = [line for line in boq_lines if item_matches_line(item, line["description"])]
+    if forced_line is not None:
+        matches = [forced_line]
+    else:
+        matches = [line for line in boq_lines if item_matches_line(item, line["description"])]
 
     if raw_qty is None:
         if matches:
@@ -213,22 +280,56 @@ def decide(extraction: dict, boq_lines: list[dict]) -> dict:
             notes=[pidgin_note] if pidgin_note else None,
         )
 
-    # qtype == "total"
-    if qty <= line_qty:
+    # qtype == "total": measure against the covered quantity = BOQ qty plus
+    # quantities already approved as extras on this line (no double billing).
+    extra = Decimal("0")
+    if approved_extras:
+        raw_extra = approved_extras.get(line["line_no"])
+        if raw_extra is None:
+            raw_extra = approved_extras.get(str(line["line_no"]), 0)
+        try:
+            extra = Decimal(str(raw_extra))
+        except InvalidOperation:
+            extra = Decimal("0")
+        if extra < 0:
+            extra = Decimal("0")
+    covered = line_qty + extra
+    if extra > 0:
+        covered_text = "%s (BOQ %s + approved extras %s)" % (
+            qty_text(covered), qty_text(line_qty), qty_text(extra)
+        )
+    else:
+        covered_text = qty_text(line_qty)
+    if qty <= covered:
+        reason = (
+            "stated total %s %s is within the covered quantity %s on line %d; no extra cost"
+            % (qty_text(qty), line["unit"], covered_text, line["line_no"])
+            if extra > 0
+            else "stated total %s %s is within the contracted BOQ quantity %s on line %d; no extra cost"
+            % (qty_text(qty), line["unit"], qty_text(line_qty), line["line_no"])
+        )
         return _result(
             IN_SCOPE,
-            "stated total %s %s is within the contracted BOQ quantity %s on line %d; no extra cost"
-            % (qty_text(qty), line["unit"], qty_text(line_qty), line["line_no"]),
+            reason,
             matched_line=line,
             billable_qty=Decimal("0"),
             amount_kobo=0,
         )
-    excess = qty - line_qty
+    excess = qty - covered
     amount = qty_times_rate_kobo(excess, line["rate_kobo"])
+    if extra > 0:
+        reason = (
+            "stated total %s %s exceeds covered quantity %s on line %d by %s; excess priced at %s each"
+            % (qty_text(qty), line["unit"], covered_text, line["line_no"], qty_text(excess), unit_amount)
+        )
+    else:
+        reason = (
+            "stated total %s %s exceeds contracted BOQ quantity %s on line %d by %s; excess priced at %s each"
+            % (qty_text(qty), line["unit"], qty_text(line_qty), line["line_no"], qty_text(excess), unit_amount)
+        )
     return _result(
         MORE_OF_ITEM,
-        "stated total %s %s exceeds contracted BOQ quantity %s on line %d by %s; excess priced at %s each"
-        % (qty_text(qty), line["unit"], qty_text(line_qty), line["line_no"], qty_text(excess), unit_amount),
+        reason,
         matched_line=line,
         billable_qty=excess,
         unit_rate_kobo=line["rate_kobo"],
