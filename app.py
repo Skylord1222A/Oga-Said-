@@ -12,6 +12,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
+import hashlib
 import hmac
 import html
 import json
@@ -461,6 +462,86 @@ def approval_page_body(link, token) -> str:
     )
 
 
+async def _send_upload_too_large(send, limit) -> None:
+    response = page(
+        "Upload too large",
+        "<p class='error'>Upload is larger than the limit (%d bytes). Nothing was saved.</p>" % limit,
+        status_code=413,
+    )
+    headers = [
+        (b"content-type", b"text/html; charset=utf-8"),
+        (b"x-content-type-options", b"nosniff"),
+        (b"x-frame-options", b"DENY"),
+        (b"referrer-policy", b"no-referrer"),
+        (b"content-security-policy", CSP.encode("ascii")),
+        (b"cache-control", b"no-store"),
+        (b"content-length", str(len(response.body)).encode("ascii")),
+    ]
+    await send({"type": "http.response.start", "status": 413, "headers": headers})
+    await send({"type": "http.response.body", "body": bytes(response.body), "more_body": False})
+
+
+class BodyLimitMiddleware:
+    """Streaming ASGI body limit enforced before FastAPI parses multipart.
+
+    Reads request body chunks up to the per-path limit and replays the
+    buffered bytes to the app. A Content-Length over the limit is refused
+    immediately; a chunked upload with no Content-Length is refused as soon
+    as the streamed bytes pass the limit. Neither ever reaches a route.
+    """
+
+    def __init__(self, app, get_limit):
+        self.app = app
+        self.get_limit = get_limit
+
+    async def __call__(self, scope, receive, send):
+        if scope.get("type") != "http":
+            await self.app(scope, receive, send)
+            return
+        limit = self.get_limit(scope)
+        declared = None
+        for name, value in scope.get("headers") or []:
+            if name.lower() == b"content-length":
+                try:
+                    declared = int(value)
+                except ValueError:
+                    declared = None
+        if declared is not None and declared > limit:
+            await _send_upload_too_large(send, limit)
+            return
+        if declared is None and scope.get("method", "GET") in ("GET", "HEAD", "DELETE", "OPTIONS"):
+            await self.app(scope, receive, send)
+            return
+        chunks = []
+        total = 0
+        more_body = True
+        while more_body:
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                return
+            if message["type"] != "http.request":
+                continue
+            chunk = message.get("body") or b""
+            total += len(chunk)
+            if total > limit:
+                await _send_upload_too_large(send, limit)
+                return
+            if chunk:
+                chunks.append(chunk)
+            more_body = bool(message.get("more_body", False))
+        body = b"".join(chunks)
+        replayed = False
+
+        async def replay_receive():
+            nonlocal replayed
+            if not replayed:
+                replayed = True
+                return {"type": "http.request", "body": body, "more_body": False}
+            return await receive()
+
+        await self.app(scope, replay_receive, send)
+
+
 def create_app(settings=None, **overrides):
     if settings is None:
         settings = default_settings(overrides.pop("data_dir", None))
@@ -500,22 +581,6 @@ def create_app(settings=None, **overrides):
     @app.middleware("http")
     async def security_headers(request: Request, call_next):
         path = request.url.path
-        limit = settings.demo_max_request_bytes if path.startswith("/try") else settings.max_request_bytes
-        declared = request.headers.get("content-length")
-        if declared:
-            try:
-                declared_bytes = int(declared)
-            except ValueError:
-                declared_bytes = 0
-            if declared_bytes > limit:
-                response = page(
-                    "Upload too large",
-                    "<p class='error'>Upload is larger than the limit (%d bytes). Nothing was saved.</p>"
-                    % limit,
-                    status_code=413,
-                )
-                _apply_security_headers(response)
-                return response
         response = await call_next(request)
         _apply_security_headers(response)
         token = request.cookies.get(SESSION_COOKIE)
@@ -630,6 +695,154 @@ def create_app(settings=None, **overrides):
             approved_extras=store.approved_extras_by_line(conn, project_id),
             forced_line=forced,
         )
+
+    def _create_voice_request(pid, filename, suffix, data, *, idempotency_key=None,
+                              duplicate_override=False, session_token=None):
+        """Store one uploaded voice note as a draft request.
+
+        Returns {"ok": True, "rid": int} or {"ok": False, "kind": ...} where
+        kind is "duplicate" (same audio fingerprint in this project, with the
+        existing row and a single-use pending token for the explicit override),
+        "config" or "gateway" (with a sanitized message).
+        """
+        idem = (idempotency_key or "").strip()[:80] or None
+        fingerprint = hashlib.sha256(data).hexdigest()
+        conn = db()
+        try:
+            if idem:
+                existing = store.find_request_by_idempotency_key(conn, pid, idem)
+                if existing is not None:
+                    return {"ok": True, "rid": existing["id"]}
+            if not duplicate_override:
+                duplicate = store.find_request_by_audio_fingerprint(conn, pid, fingerprint)
+                if duplicate is not None:
+                    pending_token = _save_pending(
+                        pending_dir, session_token, pid, filename, "audio", data, settings.clock()
+                    )
+                    return {"ok": False, "kind": "duplicate", "existing": duplicate,
+                            "pending_token": pending_token}
+            rel_name = secrets.token_hex(8) + suffix
+            rel_path = "uploads/%s/%s" % (pid, rel_name)
+            full_path = data_dir / rel_path
+            full_path.parent.mkdir(parents=True, exist_ok=True)
+            full_path.write_bytes(data)
+            try:
+                transcript = settings.transcribe(full_path)
+                raw_extraction = settings.extract(transcript)
+            except gateway.ConfigError as exc:
+                full_path.unlink(missing_ok=True)
+                return {"ok": False, "kind": "config", "message": str(exc)}
+            except gateway.GatewayError as exc:
+                full_path.unlink(missing_ok=True)
+                return {"ok": False, "kind": "gateway", "message": exc.message}
+            extraction = gateway.normalize_extraction(raw_extraction if isinstance(raw_extraction, dict) else {})
+            boq_lines = store.list_boq(conn, pid)
+            query_text = " ".join(
+                str(value)
+                for value in (
+                    extraction.get("item"),
+                    extraction.get("location"),
+                    extraction.get("unit"),
+                    extraction.get("action"),
+                    transcript,
+                )
+                if value
+            )
+            try:
+                search_result = settings.search_boq(query_text, pid, boq_lines, limit=keyword_search.TOP_K)
+            except Exception as exc:
+                search_result = {
+                    "matches": keyword_search.search_boq(query_text, boq_lines, limit=keyword_search.TOP_K),
+                    "engine": "keyword",
+                    "fallback_reason": "search error: %s" % type(exc).__name__,
+                }
+            if not isinstance(search_result, dict):
+                search_result = {
+                    "matches": keyword_search.search_boq(query_text, boq_lines, limit=keyword_search.TOP_K),
+                    "engine": "keyword",
+                    "fallback_reason": "search helper returned no result",
+                }
+            keyword_matches = list(search_result.get("matches") or [])
+            search_engine = "pinecone" if search_result.get("engine") == "pinecone" else "keyword"
+            search_fallback = search_result.get("fallback_reason")
+            if search_fallback is not None:
+                # sanitized again here: no gateway URL / internal address / provider body in DB or page
+                search_fallback = gateway.sanitize_text(str(search_fallback), limit=300) or None
+            decision = rules.decide(
+                extraction,
+                boq_lines,
+                transcript=transcript,
+                approved_extras=store.approved_extras_by_line(conn, pid),
+            )
+            try:
+                rid = store.create_request(
+                    conn,
+                    pid,
+                    audio_name=filename,
+                    audio_path=rel_path,
+                    transcript=transcript,
+                    extraction=extraction,
+                    keyword_matches=keyword_matches,
+                    decision=decision,
+                    now=settings.clock(),
+                    search_engine=search_engine,
+                    search_fallback=search_fallback,
+                    audio_fingerprint=fingerprint,
+                    idempotency_key=idem,
+                    duplicate_override=duplicate_override,
+                )
+            except store.DuplicateAudioError as exc:
+                full_path.unlink(missing_ok=True)
+                existing = store.get_request(conn, pid, exc.existing_request_id) if exc.existing_request_id else None
+                pending_token = _save_pending(
+                    pending_dir, session_token, pid, filename, "audio", data, settings.clock()
+                )
+                return {"ok": False, "kind": "duplicate", "existing": existing or {},
+                        "pending_token": pending_token}
+            stored = store.get_request(conn, pid, rid)
+            if stored is not None and stored.get("audio_path") != rel_path:
+                # a concurrent submit with the same idempotency key won the race; reuse it
+                full_path.unlink(missing_ok=True)
+            return {"ok": True, "rid": rid}
+        finally:
+            conn.close()
+
+    def _duplicate_audio_page(pid, existing, pending_token, request):
+        csrf = csrf_input(request)
+        existing_id = existing.get("id")
+        if existing_id is not None:
+            target = "/builder/projects/%s/requests/%d" % (esc(pid), existing_id)
+            existing_html = (
+                "<p class='error'>Nothing new was created: this voice note is already in this project as "
+                "<a href='%s'>request #%d</a> (status: %s, decision: %s, created %s).</p>"
+                "<p class='muted'>Transcript saved for request #%d: &ldquo;%s&rdquo;</p>"
+                "<p><a href='%s'>Open request #%d</a></p>"
+                % (
+                    target, existing_id,
+                    esc(existing.get("status") or "draft"),
+                    esc(existing.get("decision") or ""),
+                    esc(existing.get("created_at") or ""),
+                    existing_id,
+                    esc(" ".join(str(existing.get("transcript") or "").split())[:160]),
+                    target, existing_id,
+                )
+            )
+        else:
+            existing_html = (
+                "<p class='error'>Nothing new was created: this voice note is already in this project.</p>"
+            )
+        body = (
+            "<h2>This voice note was already uploaded</h2>"
+            "%s"
+            "<div class='card'><p>If this really is a separate piece of work (for example the same "
+            "recording used for a second, genuine claim), you can upload it again as a separate request. "
+            "It will be marked as a duplicate override for this project.</p>"
+            "<form method='post' action='/builder/projects/%s/requests/duplicate-override'>%s"
+            "<input type='hidden' name='pending' value='%s'>"
+            "<button type='submit' class='big'>Upload anyway as separate work</button></form></div>"
+            "<p><a href='/builder/projects/%s'>Back to project</a></p>"
+        ) % (existing_html, esc(pid), csrf, esc(pending_token), esc(pid))
+        return page("Duplicate voice note", body, status_code=409)
 
     # builder auth --------------------------------------------------------
 
@@ -847,9 +1060,11 @@ def create_app(settings=None, **overrides):
                 "You will see a preview before anything is saved.</p>" % (esc(pid), csrf)
             )
         parts.append(pending_approvals_section(pid, pending))
+        idem_key = secrets.token_urlsafe(18)
         parts.append(
             "<h3>New voice note</h3>"
             "<div class='card'><form id='voice-form' method='post' action='/builder/projects/%s/requests' enctype='multipart/form-data'>%s"
+            "<input type='hidden' name='idempotency_key' value='%s'>"
             "<div class='recorder'>"
             "<button type='button' id='rec-btn' class='big'>Hold to record</button> "
             "<span id='rec-status' class='muted'>Hold the button and speak, or upload a file below.</span><br>"
@@ -859,7 +1074,7 @@ def create_app(settings=None, **overrides):
             "<input type='file' name='audio' id='audio-file' accept='audio/*' required></label><br>"
             "<button type='submit' class='big'>Upload voice note</button>"
             "</form></div>"
-            "<script src=\"/static/recorder.js\" defer></script>" % (esc(pid), csrf)
+            "<script src=\"/static/recorder.js\" defer></script>" % (esc(pid), csrf, esc(idem_key))
         )
         if requests:
             items = "".join(
@@ -1125,107 +1340,116 @@ def create_app(settings=None, **overrides):
     # voice note -> review card -------------------------------------------
 
     @app.post("/builder/projects/{pid}/requests")
-    def create_request(request: Request, pid: str, audio: UploadFile = File(...), csrf_token: str = Form("")):
+    def create_request(request: Request, pid: str, audio: UploadFile = File(...),
+                       csrf_token: str = Form(""), idempotency_key: str = Form("")):
         refused = guard_post(request, csrf_token)
         if refused is not None:
             return refused
         conn = db()
         try:
             project = store.get_project(conn, pid)
-            if project is None:
-                return page("Not found", "<p class='error'>Project not found.</p>", status_code=404)
-            boq_lines = store.list_boq(conn, pid)
-            if not boq_lines:
-                return page(
-                    "No BOQ",
-                    "<p class='error'>Import a BOQ for this project first.</p>",
-                    status_code=409,
-                )
-            filename = os.path.basename(audio.filename or "voice-note")
-            suffix = Path(filename).suffix.lower()
-            if suffix not in gateway.AUDIO_CONTENT_TYPES:
-                return page(
-                    "Unsupported audio",
-                    "<p class='error'>Unsupported audio type %s. Use one of: %s</p>"
-                    % (esc(suffix or "(none)"), esc(", ".join(sorted(gateway.AUDIO_CONTENT_TYPES)))),
-                    status_code=400,
-                )
-            data = audio.file.read(MAX_AUDIO_BYTES + 1)
-            if not data:
-                return page("Empty audio", "<p class='error'>The audio file is empty.</p>", status_code=400)
-            if len(data) > MAX_AUDIO_BYTES:
-                return page(
-                    "Audio too large",
-                    "<p class='error'>Audio file is larger than %d bytes.</p>" % MAX_AUDIO_BYTES,
-                    status_code=400,
-                )
-            rel_path = "uploads/%s/%s%s" % (pid, secrets.token_hex(8), suffix)
-            full_path = data_dir / rel_path
-            full_path.parent.mkdir(parents=True, exist_ok=True)
-            full_path.write_bytes(data)
-            try:
-                transcript = settings.transcribe(full_path)
-                raw_extraction = settings.extract(transcript)
-            except gateway.ConfigError as exc:
-                full_path.unlink(missing_ok=True)
-                return page("Voice note failed", "<p class='error'>Config error: %s</p>" % esc(str(exc)), status_code=500)
-            except gateway.GatewayError as exc:
-                full_path.unlink(missing_ok=True)
-                return page("Voice note failed", "<p class='error'>Gateway error: %s</p>" % esc(exc.message), status_code=502)
-            extraction = gateway.normalize_extraction(raw_extraction if isinstance(raw_extraction, dict) else {})
-            query_text = " ".join(
-                str(value)
-                for value in (
-                    extraction.get("item"),
-                    extraction.get("location"),
-                    extraction.get("unit"),
-                    extraction.get("action"),
-                    transcript,
-                )
-                if value
-            )
-            try:
-                search_result = settings.search_boq(query_text, pid, boq_lines, limit=keyword_search.TOP_K)
-            except Exception as exc:
-                search_result = {
-                    "matches": keyword_search.search_boq(query_text, boq_lines, limit=keyword_search.TOP_K),
-                    "engine": "keyword",
-                    "fallback_reason": "search error: %s" % type(exc).__name__,
-                }
-            if not isinstance(search_result, dict):
-                search_result = {
-                    "matches": keyword_search.search_boq(query_text, boq_lines, limit=keyword_search.TOP_K),
-                    "engine": "keyword",
-                    "fallback_reason": "search helper returned no result",
-                }
-            keyword_matches = list(search_result.get("matches") or [])
-            search_engine = "pinecone" if search_result.get("engine") == "pinecone" else "keyword"
-            search_fallback = search_result.get("fallback_reason")
-            if search_fallback is not None:
-                # sanitized again here: no gateway URL / internal address / provider body in DB or page
-                search_fallback = gateway.sanitize_text(str(search_fallback), limit=300) or None
-            decision = rules.decide(
-                extraction,
-                boq_lines,
-                transcript=transcript,
-                approved_extras=store.approved_extras_by_line(conn, pid),
-            )
-            rid = store.create_request(
-                conn,
-                pid,
-                audio_name=filename,
-                audio_path=rel_path,
-                transcript=transcript,
-                extraction=extraction,
-                keyword_matches=keyword_matches,
-                decision=decision,
-                now=settings.clock(),
-                search_engine=search_engine,
-                search_fallback=search_fallback,
-            )
+            boq_lines = store.list_boq(conn, pid) if project is not None else []
         finally:
             conn.close()
-        return RedirectResponse("/builder/projects/%s/requests/%d" % (pid, rid), status_code=303)
+        if project is None:
+            return page("Not found", "<p class='error'>Project not found.</p>", status_code=404)
+        if not boq_lines:
+            return page(
+                "No BOQ",
+                "<p class='error'>Import a BOQ for this project first.</p>",
+                status_code=409,
+            )
+        filename = os.path.basename(audio.filename or "voice-note")
+        suffix = Path(filename).suffix.lower()
+        if suffix not in gateway.AUDIO_CONTENT_TYPES:
+            return page(
+                "Unsupported audio",
+                "<p class='error'>Unsupported audio type %s. Use one of: %s</p>"
+                % (esc(suffix or "(none)"), esc(", ".join(sorted(gateway.AUDIO_CONTENT_TYPES)))),
+                status_code=400,
+            )
+        data = audio.file.read(MAX_AUDIO_BYTES + 1)
+        if not data:
+            return page("Empty audio", "<p class='error'>The audio file is empty.</p>", status_code=400)
+        if len(data) > MAX_AUDIO_BYTES:
+            return page(
+                "Audio too large",
+                "<p class='error'>Audio file is larger than %d bytes.</p>" % MAX_AUDIO_BYTES,
+                status_code=400,
+            )
+        outcome = _create_voice_request(
+            pid,
+            filename,
+            suffix,
+            data,
+            idempotency_key=idempotency_key,
+            duplicate_override=False,
+            session_token=request.cookies.get(SESSION_COOKIE),
+        )
+        if outcome["ok"]:
+            return RedirectResponse("/builder/projects/%s/requests/%d" % (pid, outcome["rid"]), status_code=303)
+        if outcome["kind"] == "duplicate":
+            return _duplicate_audio_page(pid, outcome["existing"], outcome["pending_token"], request)
+        if outcome["kind"] == "config":
+            return page("Voice note failed", "<p class='error'>Config error: %s</p>" % esc(outcome["message"]), status_code=500)
+        return page("Voice note failed", "<p class='error'>Gateway error: %s</p>" % esc(outcome["message"]), status_code=502)
+
+    @app.post("/builder/projects/{pid}/requests/duplicate-override")
+    def duplicate_override(request: Request, pid: str, pending: str = Form(""), csrf_token: str = Form("")):
+        refused = guard_post(request, csrf_token)
+        if refused is not None:
+            return refused
+        session_token = request.cookies.get(SESSION_COOKIE)
+        now = settings.clock()
+        override_idem = "ovr-" + store.hash_token(pending)[:40] if pending else None
+        conn = db()
+        try:
+            existing = store.find_request_by_idempotency_key(conn, pid, override_idem) if override_idem else None
+            project = store.get_project(conn, pid)
+            boq_lines = store.list_boq(conn, pid) if project is not None else []
+        finally:
+            conn.close()
+        if existing is not None:
+            return RedirectResponse("/builder/projects/%s/requests/%d" % (pid, existing["id"]), status_code=303)
+        if project is None:
+            return page("Not found", "<p class='error'>Project not found.</p>", status_code=404)
+        if not boq_lines:
+            return page("No BOQ", "<p class='error'>Import a BOQ for this project first.</p>", status_code=409)
+        loaded = _load_pending(pending_dir, pending, session_token, pid, now)
+        if loaded is None:
+            return page(
+                "Upload expired",
+                "<p class='error'>This duplicate confirmation has expired or was already handled. "
+                "Upload the voice note again.</p>"
+                "<p><a href='/builder/projects/%s'>Back to project</a></p>" % esc(pid),
+                status_code=400,
+            )
+        key, meta, data = loaded
+        filename = meta.get("filename") or "voice-note"
+        suffix = Path(filename).suffix.lower()
+        if suffix not in gateway.AUDIO_CONTENT_TYPES:
+            _delete_pending(pending_dir, key)
+            return page(
+                "Unsupported audio",
+                "<p class='error'>Unsupported audio type %s. Use one of: %s</p>"
+                % (esc(suffix or "(none)"), esc(", ".join(sorted(gateway.AUDIO_CONTENT_TYPES)))),
+                status_code=400,
+            )
+        outcome = _create_voice_request(
+            pid,
+            filename,
+            suffix,
+            data,
+            idempotency_key=override_idem,
+            duplicate_override=True,
+            session_token=session_token,
+        )
+        if outcome["ok"]:
+            _delete_pending(pending_dir, key)
+            return RedirectResponse("/builder/projects/%s/requests/%d" % (pid, outcome["rid"]), status_code=303)
+        if outcome["kind"] == "config":
+            return page("Voice note failed", "<p class='error'>Config error: %s</p>" % esc(outcome["message"]), status_code=500)
+        return page("Voice note failed", "<p class='error'>Gateway error: %s</p>" % esc(outcome["message"]), status_code=502)
 
     @app.get("/builder/projects/{pid}/requests/{rid}")
     def review_card(request: Request, pid: str, rid: int):
@@ -1441,7 +1665,10 @@ def create_app(settings=None, **overrides):
             share_state = "on" if req.get("audio_share") else "off"
             decider = ""
             if link and link.get("client_name"):
-                decider = "<p>Decided by: %s.</p>" % esc(link["client_name"])
+                decider = (
+                    "<p>Name supplied by link holder: %s (typed on the approval page; not verified).</p>"
+                    % esc(link["client_name"])
+                )
             retry = ""
             if req["evidence_status"] != "uploaded":
                 retry = (
@@ -2032,7 +2259,7 @@ def create_app(settings=None, **overrides):
         body = (
             "%s<h2>%s recorded</h2>"
             "<p>Request #%d &mdash; %s.</p>"
-            "<p>Decided by: %s.</p>"
+            "<p>Name supplied by link holder: %s (typed on this page; not verified).</p>"
             "<p class='amount'>Amount: %s</p>"
             "<p>Evidence: %s</p>"
             "%s"
@@ -2064,6 +2291,20 @@ def create_app(settings=None, **overrides):
                 "<p class='error'>The receipt is available only after the client approves or rejects. "
                 "Nothing was changed.</p>",
                 status_code=409,
+            )
+        decided_at = link.get("decided_at") or link.get("used_at")
+        try:
+            decided_dt = store.parse_iso(decided_at)
+        except (TypeError, ValueError):
+            decided_dt = None
+        if decided_dt is None or settings.clock() > decided_dt + timedelta(hours=store.RECEIPT_TTL_HOURS):
+            return page(
+                "Receipt expired",
+                "<p class='error'>Receipt downloads are available for %d hours after the decision "
+                "(decided %s). Nothing was changed.</p>"
+                "<p class='muted'>The decision itself is still recorded; only the receipt download has expired.</p>"
+                % (store.RECEIPT_TTL_HOURS, esc(decided_at or "")),
+                status_code=410,
             )
         decision = link.get("link_decision") or link.get("request_decision") or "decided"
         if fmt == "pdf":
@@ -2098,6 +2339,12 @@ def create_app(settings=None, **overrides):
             "transcribe it, pull out the item and quantity, check it against the <strong>sample BOQ</strong> below, "
             "and show the decision, the price, what the client would see and the receipt using the same rules as the builder app.</p>"
             "<p class='error'>Demo only: nothing is saved, nothing is sent, and no client link is created.</p>"
+            "<div class='card'><p><strong>What this demo runs live:</strong> Deepgram transcription, Gemini extraction, "
+            "keyword search over the sample BOQ, and the same code rules and previews as the builder app.</p>"
+            "<p><strong>What this demo does not do:</strong> no Pinecone search, no Box evidence upload, no real approval "
+            "link and no real receipt &mdash; nothing is saved or sent.</p>"
+            "<p class='muted'>The builder workflow adds Pinecone-first BOQ search (with keyword fallback), Box evidence "
+            "upload for every decision, and single-use 72-hour client approval links with downloadable receipts.</p></div>"
             "<form method='post' action='/try' enctype='multipart/form-data'>"
             "<label>Voice note file <input type='file' name='audio' accept='audio/*' required></label><br>"
             "<button type='submit' class='big'>Try this voice note</button></form>"
@@ -2228,6 +2475,8 @@ def create_app(settings=None, **overrides):
             "<div class='card'><h3>Decision and price</h3>%s</div>"
             "%s"
             "<div class='card'><h3>Closest sample BOQ lines (top %d suggestions, keyword search)</h3>%s</div>"
+            "<p class='muted'>Demo used: Deepgram + Gemini + keyword search + code rules + previews only. "
+            "Not used here: Pinecone, Box, real approval links or receipts.</p>"
             "<p><a href='/try'>Try another voice note</a> &nbsp; <a href='/builder/login'>Builder login</a></p>"
             % (
                 esc(_plain_decision(decision["decision"])),
@@ -2343,4 +2592,10 @@ def create_app(settings=None, **overrides):
             status_code=200,
         )
 
+    app.add_middleware(
+        BodyLimitMiddleware,
+        get_limit=lambda scope: settings.demo_max_request_bytes
+        if str(scope.get("path") or "").startswith("/try")
+        else settings.max_request_bytes,
+    )
     return app

@@ -75,18 +75,29 @@ _CHANGE_PHRASES = (
     ("stop", "adding"), ("send", "back"), ("take", "back"), ("bring", "back"),
     ("give", "back"), ("no", "add"), ("no", "buy"), ("no", "put"),
 )
-# Transcript-side removal/return wording is deliberately narrower than the
-# action-side check: transcripts are free text (and can carry SQL-ish data
-# like "DROP TABLE"), so only clear removal words and "return <number>" count.
-_TRANSCRIPT_CHANGE_PHRASES = (
+# Transcript-side change wording. "do not remove/change/drop ..." is a
+# positive instruction, so action phrases are skipped when negated, and SQL
+# "DROP TABLE" data is never read as a deduction word.
+_TRANSCRIPT_NEGATIVE_COMMAND_PHRASES = (
     ("no", "need"), ("not", "need"), ("no", "longer"), ("no", "dey"),
-    ("do", "not"), ("don", "t"), ("never", "add"), ("not", "add"), ("stop", "add"),
-    ("stop", "adding"), ("send", "back"), ("take", "back"), ("bring", "back"),
-    ("give", "back"), ("waka", "comot"), ("no", "add"), ("no", "buy"), ("no", "put"),
+    ("never", "add"), ("not", "add"), ("stop", "add"), ("stop", "adding"),
+    ("don", "t", "add"), ("don", "t", "need"), ("don", "t", "put"),
+    ("don", "t", "buy"), ("no", "add"), ("no", "buy"), ("no", "put"),
+    ("not", "buy"), ("not", "put"), ("never", "put"), ("never", "buy"),
+)
+_TRANSCRIPT_ACTION_PHRASES = (
+    ("send", "back"), ("take", "back"), ("bring", "back"),
+    ("give", "back"), ("waka", "comot"),
 )
 _TRANSCRIPT_CHANGE_PREFIXES = (
     "comot", "remove", "remov", "deduct", "cancel", "subtract", "reduc", "minus",
-    "less", "forget",
+    "less", "forget", "drop", "replac", "swap", "chang", "delet", "omit", "omiss",
+    "amend", "modif", "revers", "credit", "refund", "decreas",
+)
+_SQL_WORDS_AFTER_DROP = (
+    "table", "tables", "database", "databases", "schema", "schemas",
+    "index", "indexes", "view", "views", "column", "columns", "constraint",
+    "constraints", "trigger", "triggers", "if", "temp", "temporary",
 )
 # Nigerian Pidgin add wording: only used to resolve an "unknown" quantity_type
 # when the action clearly says "let us add ...". Builder review stays mandatory.
@@ -107,11 +118,24 @@ def _phrase_intent(tokens, phrases):
     return None
 
 
+def _negated_before(tokens, index):
+    if index <= 0:
+        return False
+    prev = tokens[index - 1]
+    if prev in ("not", "no", "never", "dont", "without"):
+        return True
+    if prev == "t" and index >= 2 and tokens[index - 2] in ("don", "doesn", "didn", "isn", "aren", "won", "can"):
+        return True
+    return False
+
+
 def _return_intent(tokens):
     """'return 5 bags' / 'return the 5 bags' -> deduction wording."""
     width = len(tokens)
     for i, token in enumerate(tokens):
         if token != "return":
+            continue
+        if _negated_before(tokens, i):
             continue
         nxt = tokens[i + 1] if i + 1 < width else ""
         if nxt.isdigit():
@@ -135,13 +159,36 @@ def _change_intent(action):
 
 def _transcript_change_intent(transcript):
     tokens = compare.normalize_text(transcript)
-    found = _phrase_intent(tokens, _TRANSCRIPT_CHANGE_PHRASES)
+    found = _phrase_intent(tokens, _TRANSCRIPT_NEGATIVE_COMMAND_PHRASES)
     if found:
         return found
-    for token in tokens:
+    width = len(tokens)
+    for i in range(width):
+        token = tokens[i]
         for prefix in _TRANSCRIPT_CHANGE_PREFIXES:
             if token.startswith(prefix):
+                if _negated_before(tokens, i):
+                    break
+                if token.startswith("drop") and i + 1 < width and tokens[i + 1] in _SQL_WORDS_AFTER_DROP:
+                    break
+                if token.startswith("delet") and i + 1 < width and tokens[i + 1] == "from":
+                    break
                 return token
+    for phrase in _TRANSCRIPT_ACTION_PHRASES:
+        n = len(phrase)
+        for i in range(width - n + 1):
+            if tuple(tokens[i:i + n]) == phrase and not _negated_before(tokens, i):
+                return " ".join(phrase)
+    for i, token in enumerate(tokens):
+        if token in ("leave", "leaving", "left", "take") and not _negated_before(tokens, i):
+            window = tokens[i + 1:i + 6]
+            if token == "take":
+                if "out" in window:
+                    return "take out"
+                if "off" in window:
+                    return "take off"
+            elif "out" in window:
+                return token + " out"
     return _return_intent(tokens)
 
 
@@ -241,13 +288,22 @@ def decide(extraction: dict, boq_lines: list[dict], transcript=None,
     line_qty = line["qty"] if isinstance(line["qty"], Decimal) else Decimal(str(line["qty"]))
     unit_amount = format_kobo(line["rate_kobo"])
 
-    if unit is not None and line.get("unit") and _norm_unit(unit) != _norm_unit(line["unit"]):
-        return _result(
-            UNSURE,
-            "unit mismatch: the note says %r but BOQ line %d is priced per %r"
-            % (unit, line["line_no"], line["unit"]),
-            matched_line=line,
-        )
+    if line.get("unit"):
+        if unit is None:
+            return _result(
+                UNSURE,
+                "no unit was said but BOQ line %d is priced per %r; the builder must confirm the unit "
+                "before this can be priced (units are never auto-converted)" % (line["line_no"], line["unit"]),
+                matched_line=line,
+                notes=["Missing unit: confirmation required from the builder before sending."],
+            )
+        if _norm_unit(unit) != _norm_unit(line["unit"]):
+            return _result(
+                UNSURE,
+                "unit mismatch: the note says %r but BOQ line %d is priced per %r"
+                % (unit, line["line_no"], line["unit"]),
+                matched_line=line,
+            )
 
     pidgin_note = None
     if qtype == "unknown" and action:

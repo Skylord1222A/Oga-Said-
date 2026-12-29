@@ -17,6 +17,7 @@ import sqlite3
 
 SESSION_TTL_HOURS = 12
 LINK_TTL_HOURS = 72
+RECEIPT_TTL_HOURS = 72
 
 LINK_DECISIONS = ("approved", "rejected")
 
@@ -63,7 +64,10 @@ CREATE TABLE IF NOT EXISTS requests (
     evidence_status TEXT NOT NULL DEFAULT 'none',
     evidence_error TEXT,
     evidence_file_id TEXT,
-    evidence_name TEXT
+    evidence_name TEXT,
+    audio_fingerprint TEXT,
+    idempotency_key TEXT,
+    duplicate_override INTEGER NOT NULL DEFAULT 0
 );
 CREATE TABLE IF NOT EXISTS approval_links (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -146,6 +150,14 @@ class QuoteChangedError(ConflictError):
         self.fresh = fresh or {}
 
 
+class DuplicateAudioError(StoreError):
+    """The same audio fingerprint was already uploaded to this project."""
+
+    def __init__(self, message="this voice note is already in this project", existing_request_id=None):
+        super().__init__(message)
+        self.existing_request_id = existing_request_id
+
+
 def utcnow() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -176,6 +188,7 @@ def init_db(db_path) -> None:
         conn.execute("PRAGMA journal_mode = WAL")
         conn.executescript("BEGIN IMMEDIATE;\n" + SCHEMA + "\nCOMMIT;")
         _ensure_columns(conn)
+        _ensure_indexes(conn)
     finally:
         conn.close()
 
@@ -191,6 +204,12 @@ def _ensure_columns(conn) -> None:
         conn.execute("ALTER TABLE requests ADD COLUMN fee_kobo INTEGER NOT NULL DEFAULT 0")
     if "audio_share" not in columns:
         conn.execute("ALTER TABLE requests ADD COLUMN audio_share INTEGER NOT NULL DEFAULT 0")
+    if "audio_fingerprint" not in columns:
+        conn.execute("ALTER TABLE requests ADD COLUMN audio_fingerprint TEXT")
+    if "idempotency_key" not in columns:
+        conn.execute("ALTER TABLE requests ADD COLUMN idempotency_key TEXT")
+    if "duplicate_override" not in columns:
+        conn.execute("ALTER TABLE requests ADD COLUMN duplicate_override INTEGER NOT NULL DEFAULT 0")
     project_columns = {row[1] for row in conn.execute("PRAGMA table_info(projects)").fetchall()}
     if "company_name" not in project_columns:
         conn.execute("ALTER TABLE projects ADD COLUMN company_name TEXT NOT NULL DEFAULT ''")
@@ -200,6 +219,17 @@ def _ensure_columns(conn) -> None:
     session_columns = {row[1] for row in conn.execute("PRAGMA table_info(sessions)").fetchall()}
     if "csrf_hash" not in session_columns:
         conn.execute("ALTER TABLE sessions ADD COLUMN csrf_hash TEXT NOT NULL DEFAULT ''")
+
+
+def _ensure_indexes(conn) -> None:
+    conn.execute(
+        "CREATE UNIQUE INDEX IF NOT EXISTS idx_requests_idem"
+        " ON requests(project_id, idempotency_key) WHERE idempotency_key IS NOT NULL"
+    )
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_requests_audio_fp"
+        " ON requests(project_id, audio_fingerprint)"
+    )
 
 
 @contextmanager
@@ -341,14 +371,52 @@ def list_boq(conn, project_id) -> list[dict]:
 
 # requests ----------------------------------------------------------------
 
+def find_request_by_idempotency_key(conn, project_id, idempotency_key):
+    key = (idempotency_key or "").strip()
+    if not key:
+        return None
+    row = conn.execute(
+        "SELECT * FROM requests WHERE project_id=? AND idempotency_key=? ORDER BY id LIMIT 1",
+        (project_id, key),
+    ).fetchone()
+    return dict(row) if row else None
+
+
+def find_request_by_audio_fingerprint(conn, project_id, audio_fingerprint):
+    if not audio_fingerprint:
+        return None
+    row = conn.execute(
+        "SELECT * FROM requests WHERE project_id=? AND audio_fingerprint=? ORDER BY id LIMIT 1",
+        (project_id, audio_fingerprint),
+    ).fetchone()
+    return dict(row) if row else None
+
+
 def create_request(conn, project_id, *, audio_name, audio_path, transcript, extraction,
-                   keyword_matches, decision, now, search_engine="keyword", search_fallback=None) -> int:
+                   keyword_matches, decision, now, search_engine="keyword", search_fallback=None,
+                   audio_fingerprint=None, idempotency_key=None, duplicate_override=False) -> int:
+    key = (idempotency_key or "").strip() or None
     with transaction(conn):
+        if key:
+            existing = conn.execute(
+                "SELECT id FROM requests WHERE project_id=? AND idempotency_key=? ORDER BY id LIMIT 1",
+                (project_id, key),
+            ).fetchone()
+            if existing:
+                return existing["id"]
+        if audio_fingerprint and not duplicate_override:
+            duplicate = conn.execute(
+                "SELECT id FROM requests WHERE project_id=? AND audio_fingerprint=? ORDER BY id LIMIT 1",
+                (project_id, audio_fingerprint),
+            ).fetchone()
+            if duplicate:
+                raise DuplicateAudioError(existing_request_id=duplicate["id"])
         cursor = conn.execute(
             "INSERT INTO requests (project_id, created_at, status, audio_name, audio_path, transcript,"
             " extraction_json, keyword_json, search_engine, search_fallback, decision, reason, notes_json,"
-            " matched_line_no, matched_description, billable_qty, unit_rate_kobo, amount_kobo, sendable)"
-            " VALUES (?,?, 'draft', ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            " matched_line_no, matched_description, billable_qty, unit_rate_kobo, amount_kobo, sendable,"
+            " audio_fingerprint, idempotency_key, duplicate_override)"
+            " VALUES (?,?, 'draft', ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (
                 project_id,
                 iso(now),
@@ -368,6 +436,9 @@ def create_request(conn, project_id, *, audio_name, audio_path, transcript, extr
                 decision.get("unit_rate_kobo"),
                 decision.get("amount_kobo"),
                 1 if decision.get("sendable") else 0,
+                audio_fingerprint,
+                key,
+                1 if duplicate_override else 0,
             ),
         )
         return cursor.lastrowid

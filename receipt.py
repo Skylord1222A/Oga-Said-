@@ -47,7 +47,7 @@ def receipt_lines(link) -> list[str]:
         "Requested at: %s" % (link.get("request_created_at") or link.get("link_created_at") or ""),
     ])
     if client_name:
-        lines.append("Decided by: %s" % client_name)
+        lines.append("Name supplied by link holder: %s" % client_name)
     lines.extend([
         "",
         "Work claimed: %s" % item,

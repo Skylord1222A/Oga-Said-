@@ -65,7 +65,7 @@ class TextReceiptTests(unittest.TestCase):
             "Chinedu Builders Ltd", "Oga Said - extra work decision receipt",
             "Project: Lekki Duplex (id abc123def456)", "Request: #7",
             "Decision: APPROVED", "Decided at: 2026-12-27T10:00:00+00:00",
-            "Decided by: Ada Client",
+            "Name supplied by link holder: Ada Client",
             "Requested at: 2026-12-27T09:00:00+00:00",
             "Work claimed: cement", "Matched BOQ line: line 1: Cement (50kg bag)",
             "Billable quantity: 40 bags", "Unit rate: NGN 8,500.00",
@@ -85,7 +85,7 @@ class TextReceiptTests(unittest.TestCase):
         self.assertIn("Decided at: 2026-12-28T08:30:00+00:00", text)
         self.assertIn("Rework/chasing fee: none", text)
         self.assertTrue(text.startswith("Oga Said - extra work decision receipt"))
-        self.assertNotIn("Decided by", text)
+        self.assertNotIn("Name supplied by link holder", text)
 
     def test_new_item_without_matched_line(self):
         link = dict(LINK, matched_line_no=None, matched_description=None,
@@ -113,7 +113,7 @@ class PdfReceiptTests(unittest.TestCase):
         self.assertIn("(Decision: APPROVED) Tj", content)
         self.assertIn("(Amount: NGN 340,050.00) Tj", content)
         self.assertIn("(Decided at: 2026-12-27T10:00:00+00:00) Tj", content)
-        self.assertIn("(Decided by: Ada Client) Tj", content)
+        self.assertIn("(Name supplied by link holder: Ada Client) Tj", content)
         self.assertIn("(Oga Said - extra work decision receipt) Tj", content)
         self.assertNotIn("forty extra bags", content)
         self.assertNotIn("What was said", content)

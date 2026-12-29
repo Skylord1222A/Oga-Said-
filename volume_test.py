@@ -2111,7 +2111,7 @@ def gen_injection_isolation(h, world):
                 and "HOSTILE-FIELD-MARKER" not in view.text
                 and "Approval recorded" in approve.text
                 and "uploaded to Box" in approve.text
-                and "Decided by: Ada Client" in approve.text
+                and "Name supplied by link holder: Ada Client" in approve.text
                 and "name='client_name'" in view.text
                 and transcript not in view.text and esc_text(transcript) not in view.text
                 and "What was said" not in view.text and "Builder's note" not in view.text

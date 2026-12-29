@@ -314,7 +314,7 @@ class SubmissionFixWebTests(FeedbackWebTestCase):
         self.assertIn("NGN 10,000.00", page1.text)
         token1, _sent1 = self.send_card(card1)
         _c1, resp1 = self.approve_token(token1, "approved", "Ada Client")
-        self.assertIn("Decided by: Ada Client", resp1.text)
+        self.assertIn("Name supplied by link holder: Ada Client", resp1.text)
         self.assertEqual(self.evidence.calls[-1]["decision"]["client_name"], "Ada Client")
         self.assertEqual(self.evidence.calls[-1]["request"]["amount_kobo"], 1000000)
 
@@ -944,7 +944,7 @@ class SubmissionFixWebTests(FeedbackWebTestCase):
         approved = anon.post_form("/approve/" + token, {"decision": "approved", "client_name": "  Ada   Client "})
         self.assertEqual(approved.status, 200, approved.text)
         self.assertIn("Approval recorded", approved.text)
-        self.assertIn("Decided by: Ada Client.", approved.text)
+        self.assertIn("Name supplied by link holder: Ada Client", approved.text)
         link = self.query("SELECT * FROM approval_links WHERE request_id=?", (rid,))[0]
         self.assertEqual(link["client_name"], "Ada Client")
         self.assertEqual(link["decision"], "approved")
@@ -975,7 +975,7 @@ class SubmissionFixWebTests(FeedbackWebTestCase):
             hostile_name,
         )
         card2_page = self.client.get(card2)
-        self.assertIn("Decided by: &lt;b&gt;Ada &amp; Co&lt;/b&gt;.", card2_page.text)
+        self.assertIn("Name supplied by link holder: &lt;b&gt;Ada &amp; Co&lt;/b&gt;", card2_page.text)
         self.assertNotIn("<b>Ada & Co</b>", card2_page.text)
 
     def test_approval_page_hides_xss_payload_in_transcript(self):
@@ -1146,7 +1146,7 @@ class SubmissionFixWebTests(FeedbackWebTestCase):
         decided_at = self.query("SELECT decided_at FROM approval_links WHERE request_id=?", (rid1,))[0]["decided_at"]
 
         card_page = self.client.get(card1)
-        self.assertIn("Decided by: Ada Client.", card_page.text)
+        self.assertIn("Name supplied by link holder: Ada Client", card_page.text)
         self.assertIn("Retry Box upload", card_page.text)
         self.assertIn("action='%s/retry-evidence'" % card1, card_page.text)
         self.assertIn("Evidence: failed", card_page.text)

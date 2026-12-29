@@ -76,8 +76,11 @@ class MoreOfItemTests(unittest.TestCase):
         self.assertEqual(pieces["matched_line_no"], 2)
         self.assertEqual(pieces["amount_kobo"], 701000)
         no_unit = rules.decide(ext("cement", 40, "additional", None), LINES)
-        self.assertEqual(no_unit["decision"], rules.MORE_OF_ITEM)
-        self.assertEqual(no_unit["amount_kobo"], 34000000)
+        self.assertEqual(no_unit["decision"], rules.UNSURE)
+        self.assertIsNone(no_unit["amount_kobo"])
+        self.assertIsNone(no_unit["unit_rate_kobo"])
+        self.assertFalse(no_unit["sendable"])
+        self.assertIn("unit", no_unit["reason"])
 
     def test_number_words_match_digits_in_boq_description(self):
         spelled = rules.decide(ext("six inch blocks", 20, "additional", "piece"), LINES)

@@ -930,7 +930,7 @@ class Phase3WebTests(FeedbackWebTestCase):
         self.assertIn("<pre>", resp.text)
         self.assertIn("Oga Said - extra work decision receipt", resp.text)
         self.assertIn("Decision: APPROVED", resp.text)
-        self.assertIn("Decided by: Sample Client (made-up)", resp.text)
+        self.assertIn("Name supplied by link holder: Sample Client (made-up)", resp.text)
         self.assertIn("Amount: NGN 270,000.00", resp.text)
         self.assertIn("just now (demo preview only - no real time is recorded)", resp.text)
         self.assertIn("Closest sample BOQ lines (top 3 suggestions, keyword search)", resp.text)

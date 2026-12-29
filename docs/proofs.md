@@ -40,6 +40,18 @@ OK, log mtime 04:00:59 UTC), the local suites ran 03:58:27–04:07:02 UTC (plain
 `py -3` 217 OK + 115 skipped, venv 332 OK, log mtime 04:07:02 UTC), and the
 1000-case harness finished at 04:02:56 UTC (1000/1000 PASS). No app code
 changed, so the Sprite service was not redeployed or restarted.
+The **audit P0/P1 fix build** (missing unit → UNSURE; transcript removal
+wording overrides positive action; duplicate upload fingerprint +
+idempotency key + explicit override; streaming ASGI body limit → 413; receipt
+expiry 72 h after decision + "Name supplied by link holder" wording; `/try`
+and README transparency + Judge-in-30-seconds; CI adversarial step) was
+written 2026-12-29, passed its offline gates first (venv suite 365/365 OK,
+`py -3` 232 OK + 133 skipped, volume 1000/1000 at 22:34:15 UTC, adversarial
+100/100 at 22:32:13 UTC), was deployed to the Sprite and restarted at 22:34:54
+UTC (then again at 22:43:33 UTC to clear the in-memory `/try` limiter), passed
+the Sprite suite 365/365 and external read-only GETs, and passed **Live E2E #6
+90/90** on attempt 4 at 22:51:38 UTC (project `ed823ee85cc1`, Deepgram + Gemini
++ Pinecone + Box). Attempts 1–3 of that E2E are disclosed in §2.20.
 
 Raw artifacts live in the git-ignored `runs/` directory; their SHA-256 hashes
 are listed at the end so copies can be checked.
@@ -111,6 +123,14 @@ are listed at the end so copies can be checked.
 | Volume + adversarial harness rerun (Phase 5 proof, same app code) | 2026-12-29 04:02:56 UTC | Offline/stubbed | **1000/1000 PASS**, 0 failed — R 300, M 110, K 120, S 130, A 160, I 120, P 60 | **0** |
 | Secret/private-file scan (Phase 5 proof) | 2026-12-29 | Offline | clean (see §3.14) | — |
 | Phase 5 deploy status (no app code changed) | 2026-12-29 04:07 UTC check | Live (read-only state check) | **no deploy, no restart**; `ActiveState=active`, `SubState=running`, `MainPID=3892`, `NRestarts=0`, `ActiveEnterTimestamp=Tue 2026-12-29 03:07:10 UTC`; app files SHA-256 identical local = Sprite (§3.13) | — |
+| Automated test suite, local Windows `.venv` (audit P0/P1 fix build) | 2026-12-29 (local Windows; finished before 22:32 UTC) | Offline | **365/365 OK** (680.824 s, 0 skipped) | **0** |
+| Automated test suite, plain `py -3` (audit P0/P1 fix build) | 2026-12-29 | Offline | **232 OK + 133 web tests skipped** (24.583 s) | **0** |
+| Automated test suite, Sprite `~/oga-said/.venv` (audit P0/P1 fix build) | 2026-12-29 ~22:41–22:42 UTC | Offline | attempt 1 **364/365** (exit 1: stale workflow file on Sprite only) → uploaded new `.github/workflows/tests.yml`, attempt 2 **365/365 OK** (35.956 s) — §3.15 | **0** (attempt 2) |
+| Offline adversarial proof — 100 targeted cases, rerun on audit P0/P1 fix build | 2026-12-29 22:32:13 UTC | Offline/stubbed | **100/100 PASS**, 0 failed — D 15, P 11, S 11, U 12, L 14, C 12, G 11, A 7, T 7 | **0** |
+| Volume + adversarial harness rerun (audit P0/P1 fix build) | 2026-12-29 22:34:15 UTC | Offline/stubbed | **1000/1000 PASS**, 0 failed — R 300, M 110, K 120, S 130, A 160, I 120, P 60, seed 20261228 | **0** |
+| Deploy + restart of the audit P0/P1 fix build + external live check | 2026-12-29 22:34:54 / 22:43:33 UTC restart, 22:51:59 UTC GETs | Live (deploy + read-only GETs) | active (running), `MainPID=919`, `NRestarts=0`, `ActiveEnterTimestamp=Tue 2026-12-29 22:43:33 UTC`; login 200, `/try` 200, `/static/recorder.js` 200, `/builder` + `/builder/evidence` 303 → login, `/receipt/not-a-real-token.txt` 404; local = Sprite SHA-256 (§2.19) | — |
+| Live E2E #6 — audit P0/P1 fix build, scripted, sanitized | 2026-12-29 22:43–22:51 UTC (attempt 4 log mtime 22:51:38 UTC) | Live (Deepgram + Gemini + Pinecone + Box) | **90/90 checks PASS**, exit **0** — project `ed823ee85cc1`, requests #21–#23; attempts 1 (15/16, harness expectation), 2 (85/90, transient Box gateway HTTP 500 `oauth_unreachable`), 3 (89/90, `/try` per-IP 429 after repeated runs) disclosed in §2.20 | **0** (attempt 4) |
+| Secret/private-file scan (audit P0/P1 fix build) | 2026-12-29 | Offline | clean (see §3.16) | — |
 | Cold boot (Sprite reboot) | — | — | **not tested** | — |
 
 ---
@@ -877,6 +897,145 @@ How to read these numbers honestly:
 
 ---
 
+### 2.19 Deploy of the audit P0/P1 fix build + restart + external live check — 2026-12-29 22:34–22:52 UTC, Live (deploy + read-only GETs)
+
+Code changed in this build (`app.py`, `store.py`, `rules.py`, `receipt.py`,
+`tests/test_audit_fixes.py`, updated tests, `volume_test.py`,
+`adversarial_test.py`, `README.md`, `.github/workflows/tests.yml`), so the
+files were uploaded to Sprite `/home/sprite/oga-said` with tar-over-stdio and
+SHA-256 parity was checked before restarting (the Sprite directory is not a
+git checkout; the E2E script under `runs/` is git-ignored and uploaded the
+same way):
+
+| file | SHA-256 | local = Sprite |
+| - | - | - |
+| `app.py` | `3808b235340dedec408fdf27ff4cd7dc89f8488f19d8c909f3697308b161f55a` | yes |
+| `store.py` | `194aa8596605408298eefeef41e7f0efc0e6e347a52ebb12533bcd6d0abc8512` | yes |
+| `rules.py` | `2089a81e9c92eef9ab5789143aea8176eed72bdbd867463394e62732dbb0c63d` | yes |
+| `receipt.py` | `b8cea9838e231e661199c7057a4942c52450e510eef38f038553453b2cb064ad` | yes |
+| `gateway.py` (unchanged) | `56bc8ff895b0302bf4528bb7880897390336e8776a260d28430bbb484cf3ceaf` | yes |
+| `pinecone_compare.py` (unchanged) | `f35315330d1e0a428b07686bb923c515160901a3b4a8f6881b3d9efb42a2e8e9` | yes |
+| `volume_test.py` | `51d8e80a847f54796fd8c561abed6ab18a44450ef83421901169eb0d777afd37` | yes |
+| `adversarial_test.py` | `86da18ad4b0918fd18357ec9061fb5c690e9c2e048daf5e758e20b68d10d28c3` | yes |
+| `tests/test_audit_fixes.py` | `0e314cb12c5ecd9c4f1265380579c999907c4037a95d88a9bbdd363891f412a6` | yes |
+| `.github/workflows/tests.yml` | `944ca79d2d5d7e31bf11aeafd119feb09c780012e405e581f57f7224de9aa2cd` | yes (uploaded after the first Sprite suite attempt, §3.15) |
+| `runs/e2e_submission.py` (git-ignored) | `6bc0cba89c030091a2c3c018ec628d3c958d3fef5ec628f41aabbaca49ab2917` | yes |
+
+Before deploy (read-only `systemctl show`): `ActiveState=active`,
+`SubState=running`, `MainPID=30`, `NRestarts=0`, `ActiveEnterTimestamp=Tue
+2026-12-29 10:45:40 UTC` — the Sprite host had restarted the unit since the
+Phase 4/5 checks, so the pre-deploy PID differs from the one recorded in
+§2.17/§3.13; the app files on the Sprite were still the Phase 4 copies and
+were replaced by this deploy.
+
+First restart after deploy: 2026-12-29 22:34:54 UTC → `ActiveState=active`,
+`SubState=running`, `MainPID=830`, `NRestarts=0`; local `/builder/login` 200,
+`/try` 200. A second restart at 22:43:33 UTC (`MainPID=919`, `NRestarts=0`,
+`ActiveEnterTimestamp=Tue 2026-12-29 22:43:33 UTC`) cleared the in-memory
+`/try` demo rate limiter before E2E attempt 4 (see §2.20); **that is the
+final process** reported below and in the README.
+
+External read-only check after the final restart (`runs/live_check_audit.log`,
+2026-12-29T22:51:59Z, public URL only, GET only, no cookies, no secrets):
+`GET /builder/login` → **200**, `GET /try` → **200**, `GET
+/static/recorder.js` → **200**, `GET /builder` → **303** →
+`/builder/login`, `GET /builder/evidence` → **303** → `/builder/login`,
+`GET /receipt/not-a-real-token.txt` → **404**. The public `/try` page contains
+"What this demo runs live:", "no Pinecone search", "no Box evidence upload",
+"no real approval", "Pinecone-first BOQ search" and "single-use 72-hour client
+approval links" (each 1 occurrence).
+
+---
+
+### 2.20 Live E2E #6 — audit P0/P1 fix build — 2026-12-29 22:43–22:51 UTC, Live (Deepgram + Gemini + Pinecone + Box)
+
+Script `runs/e2e_submission.py` (git-ignored, sanitized output, run on the
+Sprite against `http://127.0.0.1:8080` with the service env sourced; never
+prints the passcode, CSRF/session tokens, approval tokens, gateway URLs or
+folder settings). **Attempt 4 (final): 90/90 checks PASS, `E2E_SUBMISSION_EXIT=0`,
+log `runs/e2e_audit_live.log` (mtime 2026-12-29 22:51:38 UTC).** Project
+`ed823ee85cc1`, requests #21–#23, 5 live voice calls (`case01`, `case05`,
+`case01` again via the duplicate override, `case05` on `/try`, the built-in
+sample clip), 2 Box uploads.
+
+- **Missing unit is never priced (live):** request #21 (`case01.m4a`) — live
+  Gemini extracted `{"item": "socket outlet", "quantity": 2,
+  "quantity_type": "additional", "unit": null, ...}` for the transcript
+  "Okay, client say add two sockets for Paulo". The new rule returned
+  `UNSURE` — reason "no unit was said but BOQ line 1 is priced per 'no'; the
+  builder must confirm the unit before this can be priced (units are never
+  auto-converted)", amount `None`, `sendable=0`, matched line 1; send → **409
+  not sendable (UNSURE)**, no link. Editing the unit to blank stayed `UNSURE`
+  and send again **409**; editing the unit to `tonnes` → `UNSURE unit
+  mismatch`; confirming the unit as `pieces` → `MORE_OF_ITEM`, 2 extra
+  sockets, **NGN 37,000.00**, `sendable=1`. (On the Phase 4 code the missing
+  unit was assumed equal to the BOQ unit and priced silently — this build
+  fixes exactly that.)
+- Request #21 continued: transcript removal wording ("we no need sockets
+  again, comot 5") → `UNSURE` (never priced, not sent); 5001-char edit → 400;
+  action "We go use five bags less" → `UNSURE`; restore → NGN 37,000.00.
+  Send with audio off, resend → old link **410** on GET and POST, both link
+  rows `audio_share=0`. Client page: brand "Chinedu Builders Ltd",
+  transcript/reason hidden, name required (POST without name → 400), no
+  audio player (route **404**), GET never approves. Approve as "Ada Client" →
+  page says **"Name supplied by link holder: Ada Client (typed on this page;
+  not verified)."** and never "Decided by:"; `.txt` and `.pdf` receipts
+  **200** (PDF **1,496 bytes**) containing "Name supplied by link holder: Ada
+  Client" and not "Decided by:"; Box zip
+  `oga-said-ed823ee85cc1-request-21-approved.zip` (file id
+  `2686874910176`); replay **410**; edit/resend after approval refused.
+- Request #22 (`case05.m4a`): live extraction `unit: box` → `MORE_OF_ITEM`,
+  15 extra floor tiles, **NGN 247,500.00**; unit confirm edit keeps the
+  price; removal wording / "comot 5 floor tiles again" → `UNSURE` ("comot" in
+  the transcript); "tiles" 45 total → `UNSURE` (matches lines 2 and 3);
+  pick "Floor tiles 600x600" → excess 5 = **NGN 82,500.00**; "make it 10
+  total" → `IN_SCOPE` NGN 0.00, not sendable; "12 total" → excess 2 = NGN
+  37,000.00. Send with audio sharing on; `/approve/<link>/audio` → **200**
+  `audio/mp4` **91,998 bytes**; GET never approves; approve as "Ada Client"
+  → Box zip `oga-said-ed823ee85cc1-request-22-approved.zip` (file id
+  `2686876703222`).
+- **Duplicate upload protection (live):** uploading `case01.m4a` again in
+  the same project → **409 Duplicate voice note** page ("This voice note was
+  already uploaded", "Nothing new was created: this voice note is already in
+  this project as request #21", "Upload anyway as separate work"), row counts
+  unchanged (no new row, no live call). The explicit override (one-use
+  pending token) created request #23 from the same recording as separate
+  work; edited to "12 total" → `MORE_OF_ITEM`, excess 2 = NGN 37,000.00. Its
+  send while #22 was waiting → **409 Send refused** ("request #22 is already
+  waiting for the client's decision on BOQ line 1; only one total-quantity
+  request per BOQ line can be waiting at a time"). After #22 was approved
+  (extras 2 → 4), sending #23 → **409 Price changed** ("was NGN 37,000.00,
+  now NGN 0.00"), nothing sent, draft refreshed to `IN_SCOPE` ("within the
+  covered quantity 12 (BOQ 8 + approved extras 4)"), kept as draft, no link,
+  not sendable. Final dashboard: **Original BOQ 3,168,000.00 + Approved
+  Extras 74,000.00 = New Contract Sum 3,242,000.00**.
+- **Public `/try` transparency (live):** page carries "What this demo runs
+  live: Deepgram transcription, Gemini extraction, keyword search over the
+  sample BOQ, and the same code rules and previews as the builder app." and
+  "What this demo does not do: no Pinecone search, no Box evidence upload, no
+  real approval link and no real receipt — nothing is saved or sent." plus
+  the builder-workflow note. `case05.m4a` upload → `MORE_OF_ITEM` **NGN
+  270,000.00** with the result footer "Demo used: Deepgram + Gemini + keyword
+  search + code rules + previews only. Not used here: Pinecone, Box, real
+  approval links or receipts."; sample button → `MORE_OF_ITEM`, line 2 Floor
+  tiles 600x600, **NGN 270,000.00**, previews "Name supplied by link holder:
+  Sample Client (made-up)"; no cookies set; DB counts unchanged (projects 13,
+  requests 23, boq_lines 77, approval_links 24) and `/try` temp dir empty.
+- CSRF (unchanged): login sets `oga_csrf`; builder POST and multipart upload
+  without the token → **403 Security check failed**, nothing changed. CSV
+  BOQ preview (nothing saved) → confirm 5 lines, NGN 3,168,000.00; the
+  project page voice form includes a hidden `idempotency_key`.
+
+**Errata — attempts 1–3 of E2E #6 (no app code changed between attempts):**
+
+| attempt | log | result | cause |
+| - | - | - | - |
+| 1 | `runs/e2e_audit_live_attempt1.log` | **15/16**, blocker `request1_more_of_item`; request #14 `UNSURE` | The script still expected the old silent pricing of a missing unit (`unit: null` from live Gemini). The app returned the new `UNSURE` as required. Script updated to assert `UNSURE`, blank unit + mismatch, and builder confirmation (`pieces`) before pricing. |
+| 2 | `runs/e2e_audit_live_attempt2.log` | **85/90**; failed `approval_recorded`, `evidence_uploaded_to_box`, `card1_after_approval`, `approval2_recorded`, `card2_after_approval` | Box evidence uploads failed with stored error "Box folder lookup failed: GET gateway request failed: HTTP 500". A direct probe of the same folder-lookup GET returned HTTP 500 with body error `gateway error: :oauth_unreachable` (Sprites Box connector OAuth unreachable — external and transient; `evidence.py`, `gateway.py`, `box_check.py` unchanged). The probe recovered at 22:39:27 UTC and stayed OK on 6 more probes. Requests #15/#16 stayed `approved` with `evidence_status=failed`. |
+| 3 | `runs/e2e_audit_live_attempt3.log` | **89/90**; failed `try_sample_result` (`try_sample_status=429`) | The `/try` demo limiter allows 3 tries per hour per visitor and keys on client IP; repeated E2E runs from `127.0.0.1` within the hour used the window up (attempt 2: 2 posts, attempt 3: case05 post = 3rd, sample = 4th → **429 Demo limit reached**). Box uploads passed in this attempt (both approvals recorded, evidence status `uploaded`, request #18 zip `oga-said-986e56c4b4e3-request-18-approved.zip`). The service was restarted at 22:43:33 UTC to clear the in-memory limiter, then attempt 4 passed 90/90. |
+
+---
+
 ## 3. Offline batches
 
 ### 3.1 Full test suite — 2026-12-28 local, Offline
@@ -1478,6 +1637,91 @@ commit-eligible files are `adversarial_test.py` and the three
 cross-checked by script against `runs/phrases50_table.md` (50/50 rows
 identical).
 
+### 3.15 Audit P0/P1 fix build — suites + 1000-case + 100-case reruns — 2026-12-29, Offline
+
+Scope: audit P0/P1 fix build (missing unit → UNSURE; transcript removal
+wording overrides positive action; duplicate upload fingerprint + idempotency
+key + explicit override; streaming ASGI body limit → 413; receipt expiry 72 h
+after decision + "Name supplied by link holder" wording; `/try` and README
+transparency; CI adversarial step). Changed: `app.py`, `store.py`, `rules.py`,
+`receipt.py`, new `tests/test_audit_fixes.py` (33 tests in 10 classes, 18 of
+them web tests that need FastAPI), updated
+`tests/test_rules.py`, `tests/test_receipt.py`, `tests/test_submission_fixes.py`,
+`tests/test_feedback_web.py`, `tests/test_phase3.py`, `volume_test.py`,
+`.github/workflows/tests.yml`, `README.md`, this file.
+
+| environment | command | result | exit | log |
+| - | - | - | - | - |
+| Local Windows `.venv` (Python 3.12.1, FastAPI 0.168.5, uvicorn 0.58.0) | `.venv/Scripts/python.exe -m unittest discover -s tests -p "test_*.py"` | **Ran 365 tests in 680.824s … OK** (0 skipped) | **0** | `runs/audit_suite_venv.log` |
+| Local plain `py -3` (Python 3.12.1, no FastAPI) | `py -3 -m unittest discover -s tests -p "test_*.py"` | **Ran 232 tests in 24.583s … OK (skipped=133)** | **0** | `runs/audit_suite_py3.log` |
+| Sprite `fierce-amber-dragon` (Python 3.14.8) — attempt 1 | `.venv/bin/python -m unittest discover -s tests -p "test_*.py"` | **Ran 365 tests in 36.470s … FAILED (failures=1)** — `test_workflow_runs_adversarial_harness_and_no_secrets` only, because the Sprite copy of `.github/workflows/tests.yml` was still the Phase 4 workflow | **1** | `runs/sprite_audit_tests_attempt1.log` |
+| Sprite `fierce-amber-dragon` — attempt 2 (after uploading the new `.github/workflows/tests.yml`, SHA-256 parity checked) | same | **Ran 365 tests in 35.956s … OK** | **0** | `runs/sprite_audit_tests.log` |
+| Volume + adversarial harness | `./.venv/Scripts/python.exe volume_test.py --out-dir runs` | **1000/1000 PASS, 0 failed** — 2026-12-29T22:34:15Z, seed 20261228 — R 300, M 110, K 120, S 130, A 160, I 120, P 60, `unique_ids: True` | **0** | `runs/audit_volume.log`, `runs/volume_test_20261229T223415Z.{json,csv}` |
+| Adversarial harness | `./.venv/Scripts/python.exe adversarial_test.py --out-dir runs` | **100/100 PASS, 0 failed** — 2026-12-29T22:32:13Z — D 15, P 11, S 11, U 12, L 14, C 12, G 11, A 7, T 7, `unique_ids: True` | **0** | `runs/audit_adversarial.log`, `runs/adversarial_test_20261229T223213Z.{json,csv}` |
+
+Test count arithmetic: 332 (Phase 4/5 suite) + 33 new in
+`tests/test_audit_fixes.py` = **365**. New web (FastAPI-dependent) tests: 18
+(`DuplicateUploadWebTests` 6, `StreamingBodyLimitWebTests` 5,
+`TranscriptOverrideWebTests` 2, `ReceiptExpiryAndWordingWebTests` 2,
+`DemoTransparencyWebTests` 2, `MissingUnitWebTests` 1), so plain `py -3`
+skips 115 + 18 = **133**. New non-web classes: `MissingUnitRuleTests` 5,
+`StoreDuplicateUploadUnitTests` 5, `TranscriptOverrideRuleTests` 3,
+`DocsAndCiStaticTests` 2. The volume and adversarial harnesses were re-run on
+the fixed rules/code with the same seeds: the 1000-case volume run passed
+1000/1000 and the 100-case adversarial run passed 100/100 (same case
+categories as §3.12), confirming the new UNSURE / duplicate / 413 behaviour
+did not regress any earlier case.
+
+**Deviation disclosure:** the first Sprite suite run (attempt 1) exited 1 with
+one failure — the workflow-file assertion in
+`DocsAndCiStaticTests.test_workflow_runs_adversarial_harness_and_no_secrets`
+saw the stale Phase 4 `.github/workflows/tests.yml` on the Sprite (the file
+had not been uploaded in the first upload batch). The local suite and `py -3`
+run were unaffected. The new workflow file was uploaded (hash in §2.19),
+attempt 2 passed 365/365; the attempt-1 log is kept in `runs/` and the
+deploy/restart happened only after the Sprite 365/365 pass.
+
+### 3.16 Security / private-file scan (audit P0/P1 fix build) — 2026-12-29, Offline
+
+Scope: all changed/new commit-eligible files (`app.py`, `store.py`,
+`rules.py`, `receipt.py`, `volume_test.py`, `adversarial_test.py`,
+`tests/test_audit_fixes.py`, `tests/test_feedback_web.py`,
+`tests/test_phase3.py`, `tests/test_receipt.py`, `tests/test_rules.py`,
+`tests/test_submission_fixes.py`, `.github/workflows/tests.yml`, `README.md`,
+`docs/proofs.md`) and the audit logs/artifacts
+(`runs/audit_suite_venv.log`, `runs/audit_suite_py3.log`,
+`runs/sprite_audit_tests.log`, `runs/sprite_audit_tests_attempt1.log`,
+`runs/audit_volume.log`, `runs/audit_adversarial.log`,
+`runs/e2e_audit_live.log`, `runs/e2e_audit_live_attempt1.log`,
+`runs/e2e_audit_live_attempt2.log`, `runs/e2e_audit_live_attempt3.log`,
+`runs/live_check_audit.log`, `runs/volume_test_20261229T223415Z.{json,csv}`,
+`runs/adversarial_test_20261229T223213Z.{json,csv}`,
+`runs/e2e_submission.py`), plus `git status` and `git check-ignore`. Patterns:
+passcode literals, gateway/connector URLs and connection ids (`conn_*`), API
+key shapes (`sk-`, `AIza`, `gsk_`, `pcsk_`, `Bearer`), PEM blocks, real
+approval tokens, `.env`/SQLite/real-audio files. Result: **clean**. The only
+pattern hits are made-up fixtures and public URLs:
+
+- `app.py` and `tests/test_feedback_web.py`: the WhatsApp share link
+  `https://wa.me/?text=` (public, no secret).
+- `tests/test_phase3.py` (gateway sanitizer test inputs): fake `gw.example` /
+  `pc-gw.example` / `box-gw.example` hosts and fake ids (`sk-live-abcdef123456`,
+  `conn_secret9`, `conn_pc77`, `conn_box7`) inside the sanitizer test strings
+  only.
+- `volume_test.py`: `https://gw.example/pinecone/conn_1`,
+  `http://127.0.0.1:%d`, `http://evil.example` (stub/fixture).
+- `tests/test_audit_fixes.py`: `http://127.0.0.1:%d` only.
+- `adversarial_test_20261229T223213Z.json`: one case description mentioning a
+  fake `sk-` shape as input text.
+- `README.md` / `docs/proofs.md`: the public app URL
+  `https://fierce-amber-dragon-cam6c.sprites.app/...`, the public GitHub API
+  URL, `http://127.0.0.1`, `wa.me`, and the fake fixtures quoted above.
+- Audit logs: no `conn_`, no `Bearer`, no key shapes, no passcode, no approval
+  token or cookie. `runs/live_check_audit.log` contains only the public app
+  URL. The E2E logs are sanitized. No `http(s)://` gateway URL appears in any
+  audit log.
+- `git check-ignore` confirms `runs/` and `tests/audio-real/` stay ignored.
+
 ---
 
 ## 4. Exit codes
@@ -1535,17 +1779,18 @@ identical).
 ```bash
 py -3 -m venv .venv
 ./.venv/Scripts/python.exe -m pip install -r requirements.txt
-./.venv/Scripts/python.exe -m unittest discover -s tests -p "test_*.py" -v   # 332 OK, exit 0
-py -3 -m unittest discover -s tests -p "test_*.py"                            # 217 OK, 115 skipped, exit 0
+./.venv/Scripts/python.exe -m unittest discover -s tests -p "test_*.py" -v   # 365 OK, exit 0
+py -3 -m unittest discover -s tests -p "test_*.py"                            # 232 OK, 133 skipped, exit 0
 ./.venv/Scripts/python.exe volume_test.py --out-dir runs                      # 1000/1000 PASS, 0 failed, exit 0
 ./.venv/Scripts/python.exe adversarial_test.py --out-dir runs                 # 100/100 PASS, 0 failed, exit 0
 ```
 
-(The counts in the comments are for the Phase 4 build and the Phase 5 rerun
-of the same app code, 2026-12-29; the final
+(The counts in the comments are for the audit P0/P1 fix build, 2026-12-29:
+332 + 33 new tests = 365, and 115 + 18 new web tests = 133 skipped on plain
+`py -3`. Earlier builds: Phase 4/5 gave 332 / 217 + 115 skipped, the final
 pre-submission fixes build gave 280 / 195 + 85 skipped, the builder-feedback
 build of 2026-12-28 gave 245 / 182 + 63 skipped, and Phase 3 gave 305 / 206 +
-99 skipped, as listed in §1 and §3.1–§3.9, §3.13.)
+99 skipped, as listed in §1 and §3.1–§3.9, §3.13, §3.15.)
 
 On Linux/Sprite the same is `python3 -m venv .venv && .venv/bin/python -m pip
 install -r requirements.txt && .venv/bin/python -m unittest discover -s tests -p
@@ -1815,6 +2060,22 @@ on `/try`; two Box uploads. Sanitized outputs:
 | `volume_phase5.log` | `a693511542c0440cf64b1aab1e8845e8bd06d40eceda9b3e44e6736b71c4c9d6` |
 | `volume_test_20261229T040256Z.json` | `a9636b0f81428a5f986328d78dfb6b6398eae8c63c82884f7bbe8ad9f59094c6` |
 | `volume_test_20261229T040256Z.csv` | `a9b6b7c2d45288f347561728e0d5318e63304b9bed4995b099b8d95d3f9cb1d9` |
+| `audit_suite_venv.log` | `182da99c2b14653d5def8001c7f06e3dbf909b6e951c56f9721808426e72518d` |
+| `audit_suite_py3.log` | `345ae5d7b2ac52552e428ed848cb34361be3497370068821877bbdaaa9a39b47` |
+| `sprite_audit_tests.log` | `ee319d1c478502aa8fc4bec7b510575f22eaff03d5cafae1583d5dc0568ab3e6` |
+| `sprite_audit_tests_attempt1.log` | `2efeb22db2fd3f6f6de5772a1cb7a72ce8bb4fb7706d30e1a6feb1728a64f07b` |
+| `audit_volume.log` | `7dd2dd7b296f24a3bd802c69fb5df7e6dd43469708a85caf690bfb1ee3b11b7b` |
+| `audit_adversarial.log` | `01c292fab9ba8b01ee997406d65100e5d86c1c1eda187fdf93b86a4eba848b96` |
+| `e2e_submission.py` (audit build, git-ignored) | `6bc0cba89c030091a2c3c018ec628d3c958d3fef5ec628f41aabbaca49ab2917` |
+| `e2e_audit_live.log` (attempt 4, 90/90) | `030937239ec422c2b51c33b4e72ea154f4ae03359269e9029736ddb9752e6cc3` |
+| `e2e_audit_live_attempt1.log` (15/16) | `aba744b532228f1a7f6e843b873cf7bcc5250e3840b6645f06b5be6c24e40ea4` |
+| `e2e_audit_live_attempt2.log` (85/90) | `027a7ca3ceff6732d54dd83cd5b8d7643243c4437251e2a3946c5d25d2b5088f` |
+| `e2e_audit_live_attempt3.log` (89/90) | `b1e9a4536d548a87a99d4198b3e5f2423e306dd97ecb75c489832f1601844747` |
+| `live_check_audit.log` | `d6a1935991aada35b81fd0f7f11eeeac056261541e013edbaa388c9440950966` |
+| `volume_test_20261229T223415Z.json` | `5d3795c3fcc295e50104bcc775de52c61a82ec5ee29c1d4bc854ffeec2eeb2af` |
+| `volume_test_20261229T223415Z.csv` | `a9b6b7c2d45288f347561728e0d5318e63304b9bed4995b099b8d95d3f9cb1d9` (same rows as every prior seed-20261228 run) |
+| `adversarial_test_20261229T223213Z.json` | `cb3dd535e91202feeac6f4d3479fd8d59ffb822c7c0cff4ec0621ecd9ad4c3f9` |
+| `adversarial_test_20261229T223213Z.csv` | `07f98e0859bdfa79fc470f21effec123b0e1d72e5e0c51e5d455d3fdc5d864f0` |
 
 The GitHub Actions run `52440548887` has no local artifact; its state is
 verifiable anonymously at

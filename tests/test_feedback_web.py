@@ -404,7 +404,7 @@ class BrandingAndReceiptTests(FeedbackWebTestCase):
             "Chinedu Builders Ltd", "Oga Said - extra work decision receipt",
             "Decision: APPROVED", "Decided at: 2026-12-27T09:00:00+00:00",
             "Requested at: 2026-12-27T09:00:00+00:00",
-            "Decided by: Ada Client",
+            "Name supplied by link holder: Ada Client",
             "Amount: NGN 340,000.00", "Rework/chasing fee: none",
             "Matched BOQ line: line 1: Cement (50kg bag)",
         ):
@@ -428,7 +428,7 @@ class BrandingAndReceiptTests(FeedbackWebTestCase):
         self.assertIn("(Decision: APPROVED) Tj", decoded)
         self.assertIn("(Amount: NGN 340,000.00) Tj", decoded)
         self.assertIn("(Decided at: 2026-12-27T09:00:00+00:00) Tj", decoded)
-        self.assertIn("(Decided by: Ada Client) Tj", decoded)
+        self.assertIn("(Name supplied by link holder: Ada Client) Tj", decoded)
         self.assertNotIn("forty extra bags", decoded)
         self.assertNotIn(token, decoded)
 
