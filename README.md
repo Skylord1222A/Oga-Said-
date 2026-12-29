@@ -1,9 +1,11 @@
 # Oga Said
 
-**A builder's voice note becomes a priced, client-approved variation — with the evidence already in Box.**
+**A builder's voice note becomes a priced, client-approved variation — with the evidence already in Box. Built for small builders everywhere, proven on a Nigerian building site.**
 
-On a Nigerian building site the extras are spoken, not written: *"Client wants 15 box floor tile extra."* Oga Said hears that note, prices it against the signed BOQ, lets the builder check it, sends the client a single-use approval link, and files the audio, transcript, price and decision in Box — before the tiles are ordered.
+Small builders everywhere quote from a priced list — a BOQ, a contract, a priced schedule — and then agree extras the same way: spoken on site, in a voice note, in English or in the local trade slang. The paper trail comes later, if at all. Oga Said takes that voice note (*"Client wants 15 box floor tile extra."*, *"We need two tip of sharp sand for plaster."*), prices it against the BOQ in the BOQ's own unit, lets the builder check it, sends the client a single-use approval link, and files the audio, transcript, price and decision in Box — before the work starts.
 
+- **The loop is general** — any small builder with a priced list needs "hear it → price it → client says yes → evidence kept". Nothing here depends on one country: matching handles English, Pidgin and trade slang, and money is NGN (integer kobo) today.
+- **The proof is Nigerian** — 10 real builders replied to the pilot, real Nigerian site voice notes were recorded for the speech kill test (8/10), and every live end-to-end run used Nigerian building terms. Details in [Builder validation](#builder-validation-role-only-no-names) and [`docs/proofs.md`](docs/proofs.md).
 - **Live app:** https://fierce-amber-dragon-cam6c.sprites.app/builder/login — builder passcode submitted separately, never stored in this repo.
 - **Public demo (no passcode):** https://fierce-amber-dragon-cam6c.sprites.app/try — upload one voice note against a made-up sample BOQ; nothing is saved or sent.
 - **Judging without the passcode:** open `/try`, read the code and tests, and reproduce everything offline with the commands at the end.
@@ -12,10 +14,13 @@ On a Nigerian building site the extras are spoken, not written: *"Client wants 1
 
 | Proof | Date (UTC) | Live / Offline | Exact result |
 | - | - | - | - |
-| Full automated test suite + 1000-case rerun, final code | 2026-12-29 | **Offline** (fake/stub gateways, no live calls) | **305/305 OK**, exit 0 — local venv (344.311 s), Sprite `.venv` **305/305 OK** (27.814 s); plain `py -3`: 206 OK + 99 web tests skipped (10.338 s), exit 0; `volume_test.py` **1000/1000 PASS**, 0 failed, exit 0 (2026-12-29T02:47:43Z) |
+| Full automated test suite + 1000-case rerun, Phase 4 code | 2026-12-29 | **Offline** (fake/stub gateways, no live calls) | **332/332 OK**, exit 0 — local venv (459.803 s), Sprite `.venv` **332/332 OK** (34.065 s); plain `py -3`: 217 OK + 115 web tests skipped (11.757 s), exit 0; `volume_test.py` **1000/1000 PASS**, 0 failed, exit 0 (2026-12-29T03:27:45Z) |
+| Confusing-BOQ benchmark — Pinecone vs keyword, project-scoped, live Pinecone | 2026-12-29 | **Live** Pinecone (existing real-voice transcripts, no new voice calls) | **keyword 9/9 hit@1, 9/9 hit@3; Pinecone 8/9 hit@1, 9/9 hit@3**; top-1 agree 4/10, top-3 set agree 9/10; primary line at top-1: keyword 8/9, Pinecone 2/9 — exit 0 on attempt 2 (attempt 1: 10 s upsert gateway timeout, exit 3) |
+| Phase 4 deploy + restart + live check | 2026-12-29 | **Live** Sprite systemd | active, `MainPID=3892`, `NRestarts=0`; external login 200, `/try` 200, `/static/recorder.js` 200, `/builder` + `/builder/evidence` 303 → login; authenticated read-only live check **16/16** (11 evidence records in the live DB, 2 for project `7e6ef9e955c0`) |
+| Full automated test suite + 1000-case rerun, Phase 3 code | 2026-12-29 | **Offline** (fake/stub gateways, no live calls) | **305/305 OK**, exit 0 — local venv (344.311 s), Sprite `.venv` **305/305 OK** (27.814 s); plain `py -3`: 206 OK + 99 web tests skipped (10.338 s), exit 0; `volume_test.py` **1000/1000 PASS**, 0 failed, exit 0 (2026-12-29T02:47:43Z) |
 | Live E2E #5 — financial-correctness + judge-demo build, scripted, sanitized | 2026-12-29 02:32:57–02:33:34 | **Live** Deepgram + Gemini + Pinecone + Box | **83/83 checks PASS**, exit 0 on attempt 3 (project `7e6ef9e955c0`) — details below; attempt 1 hit a transient 502 on the 2nd voice upload, attempt 2 (82/83) exposed the old sample-clip wording, fixed by a new sample clip |
-| Deploy + restart of the final build | 2026-12-29 02:32:39 | **Live** Sprite systemd | active, `MainPID=3427`, `NRestarts=0`; local login 200, external login 200, external `/try` 200, `/static/recorder.js` 200 |
-| Earlier live runs | 2026-12-26/27/28 + 2026-12-29 01:04 | **Live** | TTS kill test **10/10**; real Nigerian voice **8/10**; Pinecone vs keyword **9/9 hit@1** each, top-1 agree **10/10**; Box folder proof + upload **HTTP 201**; Live E2E #1–#4 (core, Pinecone-first, builder-feedback build **28/28**, pre-submission build **60/60**); SIGKILL recovery → new PID in ~2 s |
+| Deploy + restart of the Phase 3 build | 2026-12-29 02:32:39 | **Live** Sprite systemd | active, `MainPID=3427`, `NRestarts=0`; local login 200, external login 200, external `/try` 200, `/static/recorder.js` 200 |
+| Earlier live runs | 2026-12-26/27/28 + 2026-12-29 01:04 | **Live** | TTS kill test **10/10**; real Nigerian voice **8/10**; Pinecone vs keyword (8-line demo BOQ) **9/9 hit@1 and 9/9 hit@3** each, top-1 agree **10/10**; Box folder proof + upload **HTTP 201**; Live E2E #1–#4 (core, Pinecone-first, builder-feedback build **28/28**, pre-submission build **60/60**); SIGKILL recovery → new PID in ~2 s |
 | Users / revenue | 2026-12-28 | Field feedback (role-only, no names) | **10 builders replied, 8 completed approval/rejection, 1 stopped, 1 dashboard-only; stated WTP ₦2,000–15,000/month; zero paying users, zero revenue** |
 
 **Live E2E #5 (project `7e6ef9e955c0`, sanitized script `runs/e2e_submission.py`, 5 voice calls, 2 Box uploads):**
@@ -32,16 +37,39 @@ Attempt 1 of E2E #5 (project `b8f9d907a3f2`) passed 48/49 checks up to request 7
 ### Lower-priority proof: 1000 stubbed cases (offline)
 
 - **1000 stubbed cases — 1000/1000 PASS, 0 failed, exit 0** (`volume_test.py`, 2026-12-29T02:47:43Z, seed 20261228, rerun on the final code): rules `R 300`, matching `M 110`, kobo `K 120`, security/links `S 130`, auth/isolation `A 160`, injection/XSS `I 120`, pipeline/UI `P 60`. Deterministic stubbed cases (fake voice/evidence/Pinecone, real FastAPI + SQLite on 127.0.0.1): **no live API calls**, so this is not live-voice accuracy.
-- Earlier runs (2026-12-27 23:26Z, 2026-12-28 01:36Z, 2026-12-29 01:19Z, 02:25Z and 02:47Z) were also 1000/1000 PASS, exit 0. Artifacts and SHA-256 hashes: [`docs/proofs.md`](docs/proofs.md) §6.
+- Earlier runs (2026-12-27 23:26Z, 2026-12-28 01:36Z, 2026-12-29 01:19Z, 02:25Z and 02:47Z) were also 1000/1000 PASS, exit 0. Phase 4 rerun: see [`docs/proofs.md`](docs/proofs.md) §6.
 
 Full tables, errata, artifacts and reproduction steps: [`docs/proofs.md`](docs/proofs.md).
 
+## What Pinecone does here — and what the benchmark honestly shows
+
+**Pinecone returns BOQ suggestions only (top 3). It never sets a match, a price or a decision.** The index `oga-said-boq` is a Pinecone 2026-10 **full-text (BM25) document index**, not an embedding model: each BOQ line is one document (`text`, `line_no`, `description`, `unit`, `project_id`, `_id = "<project_id>:<line_no>"`), searches are filtered by `project_id`, and the app falls back to keyword search (shared-token count) on any error, timeout or empty result. The card says which engine answered. The code rules decide the line and the price.
+
+| Benchmark | BOQ | Cases | Keyword hit@1 | Keyword hit@3 | Pinecone hit@1 | Pinecone hit@3 |
+| - | - | - | - | - | - | - |
+| #1, 2026-12-27, live index, 8 made-up lines, 1 obvious match per phrase | `tests/boq-demo.csv` | 10 (9 with a target line + 1 empty control) | 9/9 | 9/9 | 9/9 | 9/9 |
+| #2, 2026-12-29, live index, project-scoped, 20 made-up lines with near-duplicates (single vs double socket, 20mm vs 110mm pipe, sharp vs plaster sand, cement vs white cement, …) | `tests/boq-confusing.csv`, targets by hand in `tests/boq-confusing-targets.csv` | 10 (9 with target lines + 1 empty control) | 9/9 | 9/9 | 8/9 | 9/9 |
+
+- **What hit@1 / hit@3 mean:** hit@1 = the first suggestion is one of the case's target lines; hit@3 = any of the top 3 is. "Target lines" are lines a builder would accept for that phrase (e.g. both `13A double socket outlet point` and `13A single socket outlet point` for case01's "sockets"); the *primary* line is the intended one, and primary-line hit@1 is reported separately because on near-duplicates the sibling can legitimately rank first (e.g. the single socket above the double socket).
+- **Benchmark #1 hit a ceiling.** On an 8-line list where every transcript shares an obvious word with exactly one line, both engines scored 9/9 hit@1 and 9/9 hit@3 and agreed on top-1 in 10/10 cases (top-3 set in 10/10; the empty control "I will call you after lunch." returned nothing for both). A benchmark on which both engines are perfect **cannot separate them and is not evidence that Pinecone is better** — nor that keyword is better.
+- **Benchmark #2 was built to break the ceiling** — same 10 real-voice transcripts, a made-up 20-line BOQ with near-duplicate lines, hand-labelled targets, project-scoped documents on the live index so no unrelated project rows can leak in. **Keyword scored higher than Pinecone here**: 9/9 vs 8/9 hit@1 (both 9/9 hit@3). Pinecone's one top-1 miss was case03 ("sharp sand for plaster"): BM25 put `Plaster sand` first (12.200) and `Sharp sand` second (6.307), so the target was still in the top 3. On the hand-picked primary line at top-1 it was keyword 8/9 vs Pinecone 2/9 — partly tie-breaking: keyword breaks score ties by the lower line number, and the primary line is the lower one in 8 of the 9 target cases. Exact per-case results and caveats: [`docs/proofs.md`](docs/proofs.md) §2.16.
+- **Why keep Pinecone at all?** It is the primary suggestion engine because BM25 weights rare words above common ones, which is the usual way to rank longer price lists; the keyword fallback keeps the app working whenever Pinecone is down or its index is not ready. The benchmark is reported exactly as measured — on these two made-up BOQs keyword matched or beat Pinecone, so nothing here shows Pinecone is better.
+
 ## Builder validation (role-only, no names)
 
-**10 builders replied, 8 completed approval/rejection, 1 stopped before the client link, 1 dashboard-only; stated willingness to pay ₦2,000–15,000 per month; zero paying users, zero revenue.** This is self-reported field feedback, not usage data; no names, business names or contact details are kept.
+**10 builders replied, 8 completed approval/rejection, 1 stopped, 1 dashboard-only; stated willingness to pay ₦2,000–15,000 per month; zero paying users, zero revenue.** This is self-reported field feedback, not usage data; no names, business names or contact details are kept.
 
 - **Main pains reported:** verbal extras agreed on site; unpaid or argued variations cited at ₦65,000–520,000.
 - **Main requests (all built):** in-app recording, `.csv`/`.xlsx` BOQ preview import, WhatsApp share, branded receipts, approved-extras total, Pidgin/trade-slang handling.
+
+## What changed in the Phase 4 build (2026-12-29)
+
+1. **GitHub Actions tests workflow** — `.github/workflows/tests.yml` runs the full offline suite (real FastAPI + SQLite, fake gateways) **and** the 1000-case harness on Python 3.12 with `requirements.txt`, plus a no-install unit pass (web classes skip) on Python 3.14. No secrets, no gateway env vars: CI uses fakes only.
+2. **Repo metadata + updated AGENTS.md** — `AGENTS.md` keeps the original PRODUCT and RULES word for word and now describes the built flow, where things live, and the pre-commit checks. The repo description and 18 topics are prepared in [`docs/repo-metadata.md`](docs/repo-metadata.md); the build environment has no `gh` CLI or GitHub credentials, so the owner applies them (the doc has the exact command and the verify step).
+3. **Pending approvals on the dashboard** — the project page lists every sent request still waiting for a client decision: what it is, quantity, amount, whether the link is still open or expired (72 h), and the total waiting. The approval link/token is never stored in plain form or shown; an expired row points to the request page's Resend button. The home page shows the pending count per project. Opening a link (GET) still never approves. At live-check time every sent request on the live DB had already been decided, so the live check saw the empty state (0 pending); the list, totals, expiry flag and resend flow are covered by the offline web tests (8 tests in `tests/test_phase4.py`).
+4. **Box evidence search, builder-only** — `/builder/evidence` lists the evidence records saved when Box uploads ran (project, client name, decision, what, decided time in UTC, amount, Box file name + file id or the sanitized failure reason) and filters by project (exact), client name (contains, any case) and decision date range (inclusive, UTC). It searches a copy of the app's own SQLite records and says so on the page — it does not call Box live. Anonymous visitors are redirected to login; bad filters get 400/404; all text is escaped.
+5. **Confusing-BOQ Pinecone vs keyword benchmark** — `pinecone_compare.py` learned explicit target lines (`--targets-csv`), project-scoped documents (`--project-id`) and primary-line hit@1; benchmark #2 uses a 20-line near-duplicate made-up BOQ and the same 10 real-voice transcripts. Exact results and caveats above and in [`docs/proofs.md`](docs/proofs.md) §2.16.
+6. **Global pitch** — this README now opens with the general problem (small builders everywhere) and the Nigerian site proof, and keeps the role-only validation wording exactly unchanged.
 
 ## What changed in the financial-correctness + judge-demo build (Phase 3, 2026-12-29)
 
@@ -75,37 +103,41 @@ Full tables, errata, artifacts and reproduction steps: [`docs/proofs.md`](docs/p
 5. **Decision in code** — `MORE_OF_ITEM` / `NEW_ITEM` / `IN_SCOPE` / `UNSURE`, money in integer kobo; the model never sets a price. Totals measure against BOQ qty + approved extra qty; removal wording returns `UNSURE`.
 6. **Review, edit, pick, price** — plain-words card, editable fields and transcript, pick from shown BOQ lines, custom rate + optional fee; drafts only.
 7. **Send, approve, evidence** — single-use 72 h link (only its SHA-256 hash is stored), WhatsApp share, GET never approves, client name required, replay/expiry → 410; the price is re-checked against the approved extras in the same DB transaction at send and again at approval, and a changed amount is refused (never sent, never approved); a zip with audio, transcript, price, decision and manifest goes to Box, retryable if the upload failed.
+8. **Track and find** — the project dashboard lists pending approvals (waiting vs expired); `/builder/evidence` searches the saved evidence records by project, client and decision date (builder-only).
 
 ## Honest limits
 
 - **Real-voice accuracy is 8/10 on n=10** (recorded 2026-12-27; both misses came from the transcript, not tuned since).
-- **No paying users, no revenue.** The 10-builder validation is self-reported, role-only feedback; the new fixes were tested offline and in one live E2E, not re-tested with those builders.
+- **No paying users, no revenue.** The 10-builder validation is self-reported, role-only feedback; the new fixes were tested offline and in live E2E runs, not re-tested with those builders.
+- **The benchmark is small and made-up on purpose** — 10 transcripts against 8-line and 20-line made-up BOQs (no real client BOQ or price list is in this repo). Benchmark #1 is at ceiling (both engines 9/9); benchmark #2 is reported exactly as measured and is not a claim that Pinecone beats keyword search.
 - **Rate limits are in-memory and per-process** — a Sprite restart resets them; the right-most `X-Forwarded-For` entry is trusted because the platform edge appends the real client address.
 - **Single shared builder passcode**, no per-user accounts; every builder POST form carries a per-session CSRF token (double-submit cookie bound to the session hash), so a page without the token changes nothing.
 - **Cold boot untested**; kill/restart recovery was proven with SIGKILL and `systemctl restart`.
-- **Live coverage** = E2E #1–#5. Reject, expiry by the clock, Box-failure retry, login lockout, 413, near-simultaneous sends/approvals and edit-after-approval are covered by offline tests with fakes/stub gateways (the 83-check E2E covers CSRF refusals, approve, hidden transcript/reason, name required, audio off-by-default and on-when-chosen, resend, pick, edit, ledger, pending-total refusal, stale-price refusal, `/try` upload and sample).
+- **Live coverage** = E2E #1–#5, plus the Phase 4 deploy and live check. Reject, expiry by the clock, Box-failure retry, login lockout, 413, near-simultaneous sends/approvals, pending-approvals summary, evidence search filters and edit-after-approval are covered by offline tests with fakes/stub gateways (the 83-check E2E covers CSRF refusals, approve, hidden transcript/reason, name required, audio off-by-default and on-when-chosen, resend, pick, edit, ledger, pending-total refusal, stale-price refusal, `/try` upload and sample).
 - **In-app recording was not tested on a real phone microphone**; the live E2E used uploaded real voice recordings.
 - **The Try demo spends real Deepgram/Gemini quota** (bounded by its hourly limits); **Pinecone indexing is asynchronous** (a note uploaded immediately after BOQ import may fall back to keyword search). The built-in sample clip is synthetic Windows SAPI TTS and says "extra" on purpose: an earlier wording ("We need fifteen boxes of floor tiles...") was read live as an unclear quantity type and showed no price.
+- **The evidence search reads the app's saved records**, not Box itself: it finds what was uploaded (file name, file id, status) and the sanitized failure reason when an upload failed; it does not browse the Box folder.
 - **Receipts are plain** (stdlib text + ASCII-only PDF, no logo); **WhatsApp share** only opens the `wa.me` composer; **custom rates/fees** are entered by the builder.
 - **Private data is not in this repo**: real recordings, SQLite data, uploads, `runs/`, gateway URLs, folder settings and the passcode are excluded.
 
 ## Tech, repo map, reproduce (last)
 
-Python 3.12 local / 3.14 on Sprite; FastAPI + uvicorn + SQLite; server-rendered HTML with one static script (`static/recorder.js`, strict CSP); stdlib-only connector client, `.xlsx` reader and PDF writer. External services only through Sprites connectors: Deepgram `nova-3`, Gemini `gemini-3.5-flash-lite`, Pinecone 2026-10 Documents API, Box upload. Deployed as one systemd unit on Sprite `fierce-amber-dragon` (port 8080, secrets only in a 0600 `service.env` outside the repo).
+Python 3.12 local / 3.14 on Sprite; FastAPI + uvicorn + SQLite; server-rendered HTML with one static script (`static/recorder.js`, strict CSP); stdlib-only connector client, `.xlsx` reader and PDF writer. External services only through Sprites connectors: Deepgram `nova-3`, Gemini `gemini-3.5-flash-lite`, Pinecone 2026-10 Documents API, Box upload. Deployed as one systemd unit on Sprite `fierce-amber-dragon` (port 8080, secrets only in a 0600 `service.env` outside the repo). CI: `.github/workflows/tests.yml` (GitHub Actions, no secrets).
 
 | path | what it is |
 | - | - |
-| `app.py` | login/sessions/limits, dashboard totals, BOQ preview+confirm, recorder UI, review card/edit/pick/price, send/resend, `/try` demo, approval page + audio, receipts, retry evidence |
+| `app.py` | login/sessions/limits, dashboard totals + pending approvals, BOQ preview+confirm, recorder UI, review card/edit/pick/price, send/resend, `/try` demo, approval page + audio, receipts, retry evidence, `/builder/evidence` search |
 | `rules.py`, `compare.py`, `keyword_search.py`, `money.py`, `boq.py` | deterministic matching + aliases, decision rules (ledger, removal, units), kobo math, BOQ parsing |
-| `store.py`, `evidence.py`, `receipt.py`, `gateway.py` | SQLite storage (hashed tokens, extras ledger, client name), evidence zip + Box upload, text/PDF receipts, connector client |
-| `boq_search.py`, `pinecone_search.py`, `static/recorder.js`, `static/sample-voice.wav` | Pinecone-first search with keyword fallback, hold-to-record script, built-in `/try` sample clip (synthetic TTS) |
-| `volume_test.py`, `tests/` | 1000-case offline/stubbed harness; 305 offline tests (35 in `tests/test_submission_fixes.py`, 25 in `tests/test_phase3.py`) |
-| `tools/make_audio.ps1`, `docs/proofs.md`, `deploy/oga-said.service` | regenerates the synthetic clips incl. the sample clip; every run with dates, labels, counts, hashes; systemd unit (no secrets) |
+| `store.py`, `evidence.py`, `receipt.py`, `gateway.py` | SQLite storage (hashed tokens, extras ledger, client name, pending/evidence queries), evidence zip + Box upload, text/PDF receipts, connector client |
+| `boq_search.py`, `pinecone_search.py`, `static/recorder.js`, `static/sample-voice.wav` | Pinecone-first search with keyword fallback (project-scoped), hold-to-record script, built-in `/try` sample clip (synthetic TTS) |
+| `volume_test.py`, `tests/` | 1000-case offline/stubbed harness; offline unit + web tests (incl. `tests/test_phase4.py`, made-up BOQs `tests/boq-confusing.csv` + `tests/boq-confusing-targets.csv`) |
+| `pinecone_compare.py`, `killtest.py` | keyword-vs-Pinecone benchmark (explicit targets, project-scoped, primary-line hit@1); speech kill test |
+| `tools/make_audio.ps1`, `docs/proofs.md`, `docs/repo-metadata.md`, `deploy/oga-said.service`, `.github/workflows/tests.yml`, `AGENTS.md` | regenerates the synthetic clips; every run with dates, labels, counts, hashes; repo description/topics to apply; systemd unit (no secrets); CI workflow; build rules + current state |
 
 ```bash
 py -3 -m venv .venv
 ./.venv/Scripts/python.exe -m pip install -r requirements.txt
-./.venv/Scripts/python.exe -m unittest discover -s tests -p "test_*.py"   # 305 tests, exit 0
-py -3 -m unittest discover -s tests -p "test_*.py"                        # 206 OK + 99 skipped, exit 0
+./.venv/Scripts/python.exe -m unittest discover -s tests -p "test_*.py"   # 332 tests, exit 0
+py -3 -m unittest discover -s tests -p "test_*.py"                        # offline unit tests, web classes skipped, exit 0
 ./.venv/Scripts/python.exe volume_test.py --out-dir runs                  # 1000/1000 PASS, exit 0
 ```

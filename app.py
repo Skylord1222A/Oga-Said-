@@ -240,6 +240,102 @@ def _fee_text(fee_kobo) -> str:
     return "none"
 
 
+_PENDING_PLAIN = {
+    rules.MORE_OF_ITEM: "Extra of a contract item",
+    rules.NEW_ITEM: "New item (custom rate)",
+}
+
+
+def _what_text(row) -> str:
+    kind = row.get("decision") or row.get("request_decision") or ""
+    what = _PENDING_PLAIN.get(kind, kind or "Request")
+    detail = row.get("matched_description") or ""
+    if not detail:
+        try:
+            extraction = json.loads(row.get("extraction_json") or "{}")
+        except (TypeError, ValueError):
+            extraction = {}
+        if isinstance(extraction, dict) and extraction.get("item"):
+            detail = str(extraction["item"])
+    if detail:
+        what += ": " + detail
+    qty = row.get("billable_qty")
+    if qty not in (None, ""):
+        what += " (qty %s)" % qty
+    return what
+
+
+def _utc_text(value) -> str:
+    try:
+        return store.parse_iso(value).astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    except (TypeError, ValueError):
+        return str(value or "?")
+
+
+def _valid_utc_date(value: str) -> bool:
+    try:
+        parsed = datetime.strptime(value, "%Y-%m-%d")
+    except (TypeError, ValueError):
+        return False
+    return parsed.strftime("%Y-%m-%d") == value
+
+
+def pending_approvals_section(pid, pending) -> str:
+    """Dashboard summary of sent requests whose client has not decided yet."""
+    if not pending:
+        return (
+            "<h3>Pending approvals</h3>"
+            "<div class='card' id='pending-approvals'><p class='muted'>None &mdash; no sent request is waiting "
+            "for a client decision.</p></div>"
+        )
+    expired = [row for row in pending if row.get("link_expired")]
+    waiting = len(pending) - len(expired)
+    total_kobo = sum(int(row["amount_kobo"]) for row in pending if isinstance(row.get("amount_kobo"), int))
+    rows = []
+    for row in pending:
+        what = _what_text(row)
+        expires = row.get("link_expires_at") or "unknown"
+        if row.get("link_expired"):
+            state = ("<span class='error'>Link expired %s &mdash; open the request and press Resend link</span>"
+                     % esc(expires))
+        else:
+            state = "Waiting &mdash; link expires %s" % esc(expires)
+        rows.append(
+            "<tr><td><a href='/builder/projects/%s/requests/%d'>Request #%d</a></td>"
+            "<td>%s</td><td class='amount'>%s</td><td>%s</td></tr>"
+            % (esc(pid), row["request_id"], row["request_id"], esc(what),
+               esc(_amount_text(row.get("amount_kobo"))), state)
+        )
+    noun = "approval" if len(pending) == 1 else "approvals"
+    summary = "%d pending %s &mdash; total %s" % (len(pending), noun, esc(format_kobo(total_kobo)))
+    if expired:
+        summary += " &mdash; %d waiting, %d expired" % (waiting, len(expired))
+    else:
+        summary += " &mdash; every link is still open"
+    return (
+        "<h3>Pending approvals</h3><div class='card' id='pending-approvals'>"
+        "<p><strong>%s</strong></p>"
+        "<table><tr><th>Request</th><th>What</th><th>Amount</th><th>Link</th></tr>%s</table>"
+        "<p class='muted'>Sent requests only; a request leaves this list when the client approves or rejects. "
+        "Opening an approval link never approves. Links expire 72 hours after they are made; the link itself "
+        "is never stored or shown here &mdash; resend from the request page if it expired.</p></div>"
+        % (summary, "".join(rows))
+    )
+
+
+def evidence_cell(row) -> str:
+    """Plain words for the Box evidence record saved with a decision."""
+    status = row.get("evidence_status") or "none"
+    if status == "uploaded":
+        return "Uploaded to Box: %s (Box file id %s)" % (
+            esc(row.get("evidence_name") or "?"), esc(row.get("evidence_file_id") or "?")
+        )
+    if status == "failed":
+        error = gateway.sanitize_text(row.get("evidence_error") or "unknown error", limit=300)
+        return "<span class='error'>Box upload failed</span>: %s" % esc(error)
+    return "No Box evidence recorded yet"
+
+
 def _prune_pending(pending_dir: Path, now: datetime) -> None:
     if not pending_dir.is_dir():
         return
@@ -629,18 +725,28 @@ def create_app(settings=None, **overrides):
         conn = db()
         try:
             projects = store.list_projects(conn)
-            counts = {p["id"]: (store.count_boq(conn, p["id"]), len(store.list_requests(conn, p["id"]))) for p in projects}
+            now = settings.clock()
+            counts = {
+                p["id"]: (
+                    store.count_boq(conn, p["id"]),
+                    len(store.list_requests(conn, p["id"])),
+                    len(store.list_pending_approvals(conn, p["id"], now)),
+                )
+                for p in projects
+            }
         finally:
             conn.close()
         rows = "".join(
-            "<li><a href='/builder/projects/%s'>%s</a> <span class='muted'>(id %s; BOQ lines: %d; requests: %d)</span></li>"
-            % (esc(p["id"]), esc(p["name"]), esc(p["id"]), counts[p["id"]][0], counts[p["id"]][1])
+            "<li><a href='/builder/projects/%s'>%s</a> <span class='muted'>(id %s; BOQ lines: %d; requests: %d; "
+            "pending approvals: %d)</span></li>"
+            % (esc(p["id"]), esc(p["name"]), esc(p["id"]), counts[p["id"]][0], counts[p["id"]][1], counts[p["id"]][2])
             for p in projects
         ) or "<li class='muted'>No projects yet.</li>"
         csrf = csrf_input(request)
         body = (
             "<h2>Builder</h2>"
             "<h3>Projects</h3><ul>%s</ul>"
+            "<p><a href='/builder/evidence'>Box evidence &mdash; search by project, client or date</a></p>"
             "<h3>New project</h3>"
             "<form method='post' action='/builder/projects'>%s"
             "<label>Project name <input name='name' maxlength='80' required></label><br>"
@@ -705,6 +811,7 @@ def create_app(settings=None, **overrides):
             lines = store.list_boq(conn, pid)
             requests = store.list_requests(conn, pid)
             totals = store.project_totals(conn, pid)
+            pending = store.list_pending_approvals(conn, pid, settings.clock())
         finally:
             conn.close()
         csrf = csrf_input(request)
@@ -739,6 +846,7 @@ def create_app(settings=None, **overrides):
                 "<p class='muted'>Accept .csv and .xlsx. First row header: line_no,description,unit,qty,rate_ngn. "
                 "You will see a preview before anything is saved.</p>" % (esc(pid), csrf)
             )
+        parts.append(pending_approvals_section(pid, pending))
         parts.append(
             "<h3>New voice note</h3>"
             "<div class='card'><form id='voice-form' method='post' action='/builder/projects/%s/requests' enctype='multipart/form-data'>%s"
@@ -762,8 +870,110 @@ def create_app(settings=None, **overrides):
             parts.append("<h3>Requests</h3><ul>%s</ul>" % items)
         else:
             parts.append("<h3>Requests</h3><p class='muted'>None yet.</p>")
+        parts.append(
+            "<p><a href='/builder/evidence?project=%s'>Box evidence for this project</a></p>"
+            % esc(urllib.parse.quote(pid, safe=""))
+        )
         parts.append("<p><a href='/builder'>All projects</a></p>")
         return page("Project " + project["name"], "".join(parts))
+
+    @app.get("/builder/evidence")
+    def evidence_page(
+        request: Request,
+        project: str = "",
+        client: str = "",
+        date_from: str = "",
+        date_to: str = "",
+    ):
+        refused = guard(request)
+        if refused is not None:
+            return refused
+        project = (project or "").strip()
+        client = " ".join((client or "").split())
+        date_from = (date_from or "").strip()
+        date_to = (date_to or "").strip()
+        if len(project) > 64 or len(client) > 100:
+            return page(
+                "Bad search",
+                "<p class='error'>The project or client filter is too long. Nothing was searched.</p>"
+                "<p><a href='/builder/evidence'>Back to Box evidence</a></p>",
+                status_code=400,
+            )
+        for label, value in (("From date", date_from), ("To date", date_to)):
+            if value and not _valid_utc_date(value):
+                return page(
+                    "Bad date",
+                    "<p class='error'>%s must be a date in YYYY-MM-DD format (UTC). Nothing was searched.</p>"
+                    "<p><a href='/builder/evidence'>Back to Box evidence</a></p>" % esc(label),
+                    status_code=400,
+                )
+        if date_from and date_to and date_from > date_to:
+            return page(
+                "Bad date range",
+                "<p class='error'>The From date is after the To date. Nothing was searched.</p>"
+                "<p><a href='/builder/evidence'>Back to Box evidence</a></p>",
+                status_code=400,
+            )
+        conn = db()
+        try:
+            projects = store.list_projects(conn)
+            if project and not any(p["id"] == project for p in projects):
+                return page(
+                    "Not found",
+                    "<p class='error'>Project not found.</p><p><a href='/builder/evidence'>Back to Box evidence</a></p>",
+                    status_code=404,
+                )
+            rows = store.list_evidence(
+                conn, project_id=project, client=client, date_from=date_from, date_to=date_to
+            )
+        finally:
+            conn.close()
+        options = ["<option value=''>All projects</option>"] + [
+            "<option value='%s'%s>%s</option>"
+            % (esc(p["id"]), " selected" if p["id"] == project else "", esc(p["name"]))
+            for p in projects
+        ]
+        table = ""
+        if rows:
+            body_rows = []
+            for row in rows:
+                decision_word = "Approved" if row["status"] == "approved" else "Rejected"
+                kind = _what_text(row)
+                body_rows.append(
+                    "<tr><td><a href='/builder/projects/%s/requests/%d'>Request #%d</a></td>"
+                    "<td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td class='amount'>%s</td><td>%s</td></tr>"
+                    % (
+                        esc(row["project_id"]), row["request_id"], row["request_id"],
+                        esc(row["project_name"]), esc(row.get("client_name") or ""),
+                        esc(decision_word), esc(kind), esc(_utc_text(row.get("decided_at"))),
+                        esc(_amount_text(row.get("amount_kobo"))), evidence_cell(row),
+                    )
+                )
+            table = (
+                "<table><tr><th>Request</th><th>Project</th><th>Client</th><th>Decision</th><th>What</th>"
+                "<th>Decided (UTC)</th><th>Amount</th><th>Box evidence</th></tr>%s</table>" % "".join(body_rows)
+            )
+            summary = "%d evidence record(s) found." % len(rows)
+        else:
+            summary = "No evidence records match these filters."
+        body = (
+            "<h2>Box evidence</h2>"
+            "<p class='muted'>Every approved or rejected request has an evidence pack (audio, transcript, price and "
+            "decision) uploaded to Box. This page searches the evidence records saved here when those uploads ran "
+            "(Box file name, Box file id and status); it does not call Box.</p>"
+            "<div class='card'><form method='get' action='/builder/evidence'>"
+            "<label>Project <select name='project'>%s</select></label> "
+            "<label>Client <input name='client' maxlength='100' value='%s' placeholder='part of the client name'></label> "
+            "<label>From (UTC) <input type='date' name='date_from' value='%s'></label> "
+            "<label>To (UTC) <input type='date' name='date_to' value='%s'></label> "
+            "<button type='submit'>Search</button></form></div>"
+            "<p><strong>%s</strong></p>%s"
+            "<p class='muted'>Builder-only page. Filters: project exact, client name contains (any case), "
+            "decision date inclusive in UTC.</p>"
+            "<p><a href='/builder'>Back to projects</a></p>"
+            % ("".join(options), esc(client), esc(date_from), esc(date_to), esc(summary), table)
+        )
+        return page("Box evidence", body)
 
     def _boq_error_page(pid, exc):
         items = "".join("<li>%s</li>" % esc(err) for err in exc.errors)

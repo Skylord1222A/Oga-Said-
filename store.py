@@ -385,6 +385,85 @@ def list_requests(conn, project_id) -> list[dict]:
     return [dict(row) for row in rows]
 
 
+# builder summaries ---------------------------------------------------------
+
+def list_pending_approvals(conn, project_id, now) -> list[dict]:
+    """Sent requests still waiting for the client, oldest first.
+
+    The latest link row is the one that counts: an unused link whose
+    expires_at is still in the future is waiting; anything else (expired, or
+    none at all) is reported as an expired link so the builder resends.
+    """
+    rows = conn.execute(
+        "SELECT r.id AS request_id, r.project_id, r.created_at, r.decision, r.reason,"
+        " r.amount_kobo, r.billable_qty, r.matched_line_no, r.matched_description,"
+        " r.extraction_json, r.audio_share,"
+        " (SELECT l.expires_at FROM approval_links l"
+        "   WHERE l.project_id=r.project_id AND l.request_id=r.id"
+        "   ORDER BY l.id DESC LIMIT 1) AS link_expires_at,"
+        " (SELECT l.created_at FROM approval_links l"
+        "   WHERE l.project_id=r.project_id AND l.request_id=r.id"
+        "   ORDER BY l.id DESC LIMIT 1) AS link_created_at"
+        " FROM requests r"
+        " WHERE r.project_id=? AND r.status='sent'"
+        " ORDER BY r.id",
+        (project_id,),
+    ).fetchall()
+    pending = []
+    for row in rows:
+        item = dict(row)
+        expires = item.get("link_expires_at")
+        try:
+            expired = (not expires) or parse_iso(expires) <= now
+        except (TypeError, ValueError):
+            expired = True
+        item["link_expired"] = expired
+        item["is_total"] = _is_total_request(item)
+        pending.append(item)
+    return pending
+
+
+def list_evidence(conn, *, project_id="", client="", date_from="", date_to="") -> list[dict]:
+    """Decided requests with the evidence record saved when the upload ran.
+
+    Filters combine with AND: project_id exact; client is a case-insensitive
+    literal substring of the client name recorded with the decision; date_from
+    and date_to are inclusive UTC dates (YYYY-MM-DD) on the decision time.
+    Nothing is fetched from Box here: the rows come from the local SQLite
+    record written at upload time (Box file name/id and status).
+    """
+    sql = [
+        "SELECT r.id AS request_id, r.project_id, p.name AS project_name, p.company_name,"
+        " r.status, r.decision AS request_decision, r.reason, r.amount_kobo,"
+        " r.matched_line_no, r.matched_description, r.billable_qty, r.extraction_json,"
+        " r.evidence_status, r.evidence_file_id, r.evidence_name, r.evidence_error,"
+        " l.id AS link_id, l.client_name, l.decided_at, l.decision AS link_decision"
+        " FROM requests r"
+        " JOIN projects p ON p.id = r.project_id"
+        " JOIN approval_links l ON l.id = ("
+        "   SELECT l2.id FROM approval_links l2"
+        "   WHERE l2.project_id = r.project_id AND l2.request_id = r.id AND l2.used_at IS NOT NULL"
+        "   ORDER BY l2.id DESC LIMIT 1)"
+        " WHERE r.status IN ('approved', 'rejected')"
+    ]
+    params = []
+    if project_id:
+        sql.append(" AND r.project_id = ?")
+        params.append(project_id)
+    if date_from:
+        sql.append(" AND substr(l.decided_at, 1, 10) >= ?")
+        params.append(date_from)
+    if date_to:
+        sql.append(" AND substr(l.decided_at, 1, 10) <= ?")
+        params.append(date_to)
+    sql.append(" ORDER BY l.decided_at DESC, l.id DESC")
+    rows = [dict(row) for row in conn.execute("".join(sql), params).fetchall()]
+    if client:
+        needle = str(client).casefold()
+        rows = [row for row in rows if needle in str(row.get("client_name") or "").casefold()]
+    return rows
+
+
 def set_new_item_price(conn, project_id, request_id, unit_rate_kobo, amount_kobo, fee_kobo=0) -> None:
     with transaction(conn):
         cursor = conn.execute(

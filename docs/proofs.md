@@ -17,6 +17,17 @@ The financial-correctness + judge-demo build was deployed to the Sprite at
 502, then a real finding about the built-in sample clip, then a clean run),
 the sample-clip fix was deployed and the service restarted at 02:32:39 UTC,
 and the final local suites and 1000-case harness rerun ran 02:45-02:48 UTC.
+The **Phase 4** build (CI workflow, updated AGENTS.md, dashboard pending
+approvals, builder-only Box evidence search, confusing-BOQ benchmark, global
+README pitch) was deployed to the Sprite at 03:06 UTC on 2026-12-29, its
+Sprite offline suite ran at 03:06:28–03:07:03 UTC (332 tests, OK), the service
+was restarted at 03:07:10 UTC, the live confusing-BOQ benchmark ran at
+03:07:47 (attempt 1: upsert gateway timeout, exit 3) and 03:08:06 UTC
+(attempt 2: success, exit 0), the live check ran at 03:09:31–03:09:57 UTC
+(16/16 after fixing one check-script assertion, §2.17), and the final local
+suites and 1000-case harness rerun ran 03:17:06–03:27:45 UTC
+(venv suite 03:17:06–03:24:48, plain `py -3` 03:24:48–03:25:01, volume
+harness 03:25:01–03:27:45).
 
 Raw artifacts live in the git-ignored `runs/` directory; their SHA-256 hashes
 are listed at the end so copies can be checked.
@@ -33,7 +44,7 @@ are listed at the end so copies can be checked.
 | Box folder proof + upload (`box_check.py`) | 2026-12-26 23:55:11 | Live | folder proven, upload HTTP 201, `BOX CHECK: PASS` | **0** |
 | Kill test, real Nigerian voice, `gemini-3.5-flash-lite` | 2026-12-27 00:16:07 | Live | **8/10 PASS** (target ≥ 8) | **0** |
 | Live E2E #1 — browser flow (keyword search era) | 2026-12-27 00:33:57–00:38:57 | Live | `MORE_OF_ITEM` NGN 37,000, approved, Box zip uploaded | manual browser flow (no CLI exit) |
-| Keyword vs Pinecone comparison on 10 real-voice cases | 2026-12-27 01:00:20 | Live | keyword 9/9 hit@1, Pinecone 9/9 hit@1, top-1 agree 10/10 | **0** |
+| Keyword vs Pinecone comparison on 10 real-voice cases (8-line demo BOQ; §2.5) | 2026-12-27 01:00:20 | Live | keyword 9/9 hit@1 and 9/9 hit@3, Pinecone 9/9 hit@1 and 9/9 hit@3, top-1 agree 10/10, top-3 set agree 10/10 — **ceiling effect** (9 target cases + 1 empty control); not evidence that Pinecone is better | **0** |
 | Persistent systemd service: start, SIGKILL recovery, manual restart | 2026-12-27 22:24–22:26 | Live | active, login 200 local + external, wrong passcode 401 | — |
 | Stage 2 deploy (Pinecone-first app) + restart | 2026-12-27 22:38:03 | Live | active PID 1518, login 200 local + external, DB migrated | — |
 | Live E2E #2 — Pinecone first, with fallback | 2026-12-27 22:40:28 | Live | `search_engine=pinecone`, `MORE_OF_ITEM` NGN 37,000, approved, Box zip uploaded, replay 410 | **0** |
@@ -70,6 +81,15 @@ are listed at the end so copies can be checked.
 | Automated test suite, plain `py -3` (Phase 3 build, final code) | 2026-12-29 02:47 UTC | Offline | **206 OK + 99 web tests skipped** (10.338 s) | **0** |
 | Volume + adversarial harness rerun on the Phase 3 final code | 2026-12-29 02:47:43 UTC | Offline/stubbed | **1000/1000 PASS**, 0 failed — R 300, M 110, K 120, S 130, A 160, I 120, P 60 | **0** |
 | Secret/private-file scan (Phase 3 build) | 2026-12-29 | Offline | clean (see §3.8) | — |
+| Confusing-BOQ benchmark #2 — Pinecone vs keyword, project-scoped `bench-confusing-20261229`, 20 near-duplicate lines, 10 real-voice transcripts (§2.16) | 2026-12-29 03:08:06 UTC | Live (Pinecone only; no new voice calls) | keyword **9/9 hit@1, 9/9 hit@3**; Pinecone **8/9 hit@1, 9/9 hit@3**; top-1 agree 4/10, top-3 set agree 9/10; primary line at top-1: keyword 8/9, Pinecone 2/9 | **0** |
+| Confusing-BOQ benchmark #2, attempt 1 | 2026-12-29 03:07:47 UTC | Live | **GATEWAY ERROR: POST gateway request failed: timed out after 10.0s**; no report saved | 3 |
+| Automated test suite, Sprite `~/oga-said/.venv` (Phase 4 build) | 2026-12-29 03:06:28–03:07:03 UTC | Offline | **332/332 OK** (34.065 s) | **0** |
+| Deploy of Phase 4 build + restart | 2026-12-29 03:06–03:07:10 UTC | Live (deploy only) | active, `MainPID=3892`, `NRestarts=0`; external login 200, external `/try` 200, external `/static/recorder.js` 200, `/builder` 303→login, `/builder/evidence` 303→login | — |
+| Live check of Phase 4 pages (read-only GETs on the running Sprite, real DB) | 2026-12-29 03:09:31–03:09:57 UTC | Live | **16/16 checks PASS**, exit **0** (§2.17; first pass 15/16 because the check script expected a pending summary line on a project that has 0 pending — the page correctly shows the empty state) | **0** |
+| Automated test suite, local Windows `.venv` (Phase 4 build) | 2026-12-29 03:17:06–03:24:48 UTC | Offline | **332/332 OK** (459.803 s, 0 skipped) | **0** |
+| Automated test suite, plain `py -3` (Phase 4 build) | 2026-12-29 03:24:48–03:25:01 UTC | Offline | **217 OK + 115 web tests skipped** (11.757 s) | **0** |
+| Volume + adversarial harness rerun on the Phase 4 build | 2026-12-29 03:27:45 UTC | Offline/stubbed | **1000/1000 PASS**, 0 failed — R 300, M 110, K 120, S 130, A 160, I 120, P 60 | **0** |
+| Secret/private-file scan (Phase 4 build) | 2026-12-29 | Offline | clean (see §3.10) | — |
 | Cold boot (Sprite reboot) | — | — | **not tested** | — |
 
 ---
@@ -188,10 +208,24 @@ evidence-failure path (covered offline; see §3).
 | case09.m4a | 8 | 8 | 8 | HIT@1 | HIT@1 |
 | case10.m4a | — | — | — | empty | empty |
 
-Summary: 10 cases (9 with a spoken material, 1 empty control); keyword hit@1
-9/9, hit@3 9/9; Pinecone hit@1 9/9, hit@3 9/9; top-1 agree 10/10; top-3 set
-agree 10/10. Artifacts: `runs/pinecone_compare_20261227T010020Z.csv/.json`,
+Summary: 10 cases (9 with a spoken material, 1 empty control "I will call
+you after lunch."); denominators for hit@1 / hit@3 are the **9 target cases**.
+keyword hit@1 9/9, hit@3 9/9; Pinecone hit@1 9/9, hit@3 9/9; top-1 agree
+10/10; top-3 set agree 10/10; the empty control returned no suggestion from
+either engine. Artifacts: `runs/pinecone_compare_20261227T010020Z.csv/.json`,
 `runs/pinecone_compare_run.log`.
+
+Honest reading (added 2026-12-29): this benchmark is at a **ceiling**. The
+8-line made-up demo BOQ has one obvious line per spoken phrase, so both
+engines are perfect and the run **cannot separate them — it is not evidence
+that Pinecone is better** (nor that keyword is better). The saved JSON report
+of that same run (`runs/pinecone_compare_20261227T010020Z.json`, summary
+`keyword_hit_at_1: 9, keyword_hit_at_3: 9, pinecone_hit_at_1: 9,
+pinecone_hit_at_3: 9`) already carries both hit@1 and hit@3; the table above
+was transcribed from the CSV, which shows hit@1 columns only. An earlier
+README line quoted hit@1 only ("9/9 hit@1 each"); both hit@1 and hit@3 are
+now quoted everywhere. Benchmark #2 (§2.16) was built with a 20-line
+near-duplicate BOQ to try to break the ceiling.
 
 ### 2.6 Stage 1 — persistent service on Sprite — 2026-12-27 22:24–22:26, Live
 
@@ -550,6 +584,129 @@ the resend-cancelled unused link (`expires_at` `2026-12-29T02:33:28Z`) and
 the used link (`approved`, "Ada Client", decided `2026-12-29T02:33:28Z`,
 expires `2027-01-01T02:33:28Z`); request 12 has one used link (`approved`,
 "Ada Client", decided `2026-12-29T02:33:34Z`, expires `2027-01-01T02:33:30Z`).
+
+### 2.16 Confusing-BOQ benchmark — Pinecone vs keyword, project-scoped — 2026-12-29 03:08:06 UTC, Live (Pinecone only)
+
+Goal: try to break the ceiling of §2.5 with a BOQ full of near-duplicates.
+Only the live Pinecone connector was called; Deepgram and Gemini were **not**
+called — the 10 transcripts and extractions are the saved real-voice kill-test
+output (`runs/killtest_20261227T001607Z.json`, same as §2.5). Both benchmark
+files are **made-up** test data (hand-written, not a real builder's BOQ):
+
+- `tests/boq-confusing.csv` — 20 lines, every description unique, in sibling
+  pairs/triples: floor tiles 600x600 porcelain / 300x300 ceramic / wall
+  300x600 (lines 1–3), tile adhesive / grout (4–5), six inch / nine inch
+  sandcrete blocks (6–7) + mortar (8), cement 50kg / white cement 25kg (9–10),
+  13A double / single socket outlet point (11–12), PVC pipe 20mm / 110mm
+  (13–14), sharp / plaster sand (15–16), emulsion / gloss paint (17–18),
+  longspan / stone coated roofing sheets (19–20).
+- `tests/boq-confusing-targets.csv` — hand-labelled target lines per case and
+  the intended **primary** line (e.g. case01 "sockets" → targets 11;12,
+  primary 11; case04 "pvc pipe" → targets 13;14, primary 14; case10 empty
+  control → no targets).
+- Command on the Sprite (service env sourced for `PINECONE_GW` only):
+  `.venv/bin/python pinecone_compare.py --boq tests/boq-confusing.csv
+  --cases-json runs/killtest_20261227T001607Z.json --targets-csv
+  tests/boq-confusing-targets.csv --project-id bench-confusing-20261229
+  --out-dir runs`. Scope line: `scope: project bench-confusing-20261229`.
+  Documents are `_id = "bench-confusing-20261229:<line_no>"` with
+  `project_id` metadata; upsert `upserted_count: 20`; readiness check and
+  every search carry the `project_id` filter, so rows from other projects on
+  the shared index cannot appear: `searchable: 20/20 after 0.1s`.
+- Attempt 1 (03:07:47 UTC): **`GATEWAY ERROR: POST gateway request failed:
+  timed out after 10.0s`**, `saved no report`, exit **3** — the 20-document
+  upsert exceeded the client's 10 s timeout (no code change; the retry
+  succeeded on the same code). Log: `runs/bench_confusing.log`.
+- Attempt 2 (03:08:06 UTC): **exit 0**. Log: `runs/bench_confusing_attempt2.log`.
+
+| file | target lines (primary) | keyword top-3 | Pinecone top-3 | keyword | Pinecone | primary at top-1 (kw / pc) |
+| - | - | - | - | - | - | - |
+| case01.m4a | 11,12 (11) | 11:1 12:1 | 12:1.568 11:1.568 | HIT@1 | HIT@1 | yes / no |
+| case02.m4a | 6,7 (6) | 6:2 7:2 8:1 | 7:3.410 6:3.410 8:1.877 | HIT@1 | HIT@1 | yes / no |
+| case03.m4a | 15 (15) | 15:2 16:2 | 16:12.200 15:6.307 | HIT@1 | **HIT@3** | yes / no |
+| case04.m4a | 13,14 (14) | 13:2 14:2 | 13:7.930 14:7.930 | HIT@1 | HIT@1 | no / no |
+| case05.m4a | 1,2 (1) | 1:2 2:2 3:1 | 1:2.972 2:2.972 3:1.225 | HIT@1 | HIT@1 | yes / yes |
+| case06.m4a | 17,18 (17) | 17:1 18:1 | 18:3.034 17:3.034 | HIT@1 | HIT@1 | yes / no |
+| case07.m4a | 11,12 (11) | 11:1 12:1 | 12:1.568 11:1.568 | HIT@1 | HIT@1 | yes / no |
+| case08.m4a | 9,10 (9) | 9:2 10:2 4:1 | 9:7.675 10:6.800 5:5.054 | HIT@1 | HIT@1 | yes / yes |
+| case09.m4a | 19,20 (19) | 19:2 20:2 | 20:7.026 19:6.307 | HIT@1 | HIT@1 | yes / no |
+| case10.m4a | — | — | — | empty | empty | — (empty control, both returned nothing) |
+
+Saved summary (verbatim from `runs/pinecone_compare_20261229T030806Z.json`):
+`cases_total: 10, cases_with_target: 9, cases_without_target: 1,
+keyword_hit_at_1: 9, keyword_hit_at_3: 9, pinecone_hit_at_1: 8,
+pinecone_hit_at_3: 9, top1_agree: 4, top3_set_agree: 9`; primary:
+`cases_with_primary: 9, keyword_primary_at_1: 8, pinecone_primary_at_1: 2`.
+Script summary lines: `keyword  hit@1: 9/9  hit@3: 9/9`, `pinecone hit@1: 8/9
+hit@3: 9/9`, `top-1 agree: 4/10  top-3 set agree: 9/10`, `primary line at
+top-1 (near-duplicate BOQ only): keyword 8/9  pinecone 2/9`.
+
+How to read these numbers honestly:
+
+- **Keyword did better than Pinecone on this benchmark** — 9/9 hit@1 vs 8/9,
+  and 8/9 vs 2/9 on the hand-picked primary line. Keyword's hit@1 is partly a
+  tie-break artefact: it scores by shared-token count and breaks ties by the
+  lower line number, and every two-target case except case04 has its primary
+  line as the lower line number (case04's primary, 14, did lose to 13).
+  Pinecone's exact score ties (cases 01, 02, 04, 05, 06, 07) do not follow
+  line order — the higher line number came first in 4 of the 6 — so its
+  top-1 landed on the hand-picked primary only where the scores were not
+  tied or happened to favour it (cases 05 and 08).
+- **Pinecone's one hit@1 miss is real**: for case03 ("We need two tip of sharp
+  sand for plaster.") the query text includes the location "plaster", and BM25
+  ranked `16 Plaster sand` (12.200) far above `15 Sharp sand` (6.307); the
+  target was still second, so hit@3 is 9/9. Both lines are in the top 2 and
+  the builder picks on the card — the search engine only ever suggests.
+- **Both engines are at hit@3 9/9**, so top-3 suggestions (what the app
+  actually shows) worked for every target case with both engines. The
+  benchmark is 10 cases on made-up BOQs; it is not a general claim about
+  keyword vs Pinecone, and it is **not evidence that Pinecone is better**.
+- Artifacts: `runs/pinecone_compare_20261229T030806Z.csv/.json`,
+  `runs/bench_confusing_attempt2.log`, `runs/bench_confusing.log` (hashes in
+  §6).
+
+### 2.17 Phase 4 deploy, restart and live check — 2026-12-29 03:06–03:10 UTC, Live (deploy + read-only GETs)
+
+- Deploy: 10 files tarred over `sprite exec --stdin` into `/home/sprite/oga-said`
+  (`app.py`, `store.py`, `pinecone_compare.py`, `tests/test_phase4.py`,
+  `tests/boq-confusing.csv`, `tests/boq-confusing-targets.csv`,
+  `.github/workflows/tests.yml`, `AGENTS.md`, `README.md`,
+  `docs/repo-metadata.md`); SHA-256 parity local = Sprite for all 10 (list in
+  §3.9); `__pycache__` removed; `runs/` and the SQLite DB untouched.
+- Sprite offline suite on Python 3.14.8: **332/332 OK** in 34.065 s, exit 0
+  (`runs/sprite_tests_phase4.log`).
+- Restart: `sudo systemctl restart oga-said.service` →
+  `ActiveState=active`, `SubState=running`, `MainPID=3892`, `NRestarts=0`,
+  `ActiveEnterTimestamp=Tue 2026-12-29 03:07:10 UTC`; startup log
+  `Application startup complete` / `Uvicorn running` (URL masked).
+- External HTTP checks from this machine: `/builder/login` **200**
+  (`<title>Builder login</title>`), `/try` **200** (has "Upload" and "sample
+  voice note"), `/static/recorder.js` **200**, `/builder` **303** →
+  `/builder/login`, `/builder/evidence` **303** → `/builder/login`.
+- Authenticated read-only live check on the Sprite (`runs/live_check_phase4.py`
+  piped to the Sprite; logs in with `OGASAID_PASSCODE` from the service env,
+  prints only status codes, markers and counts — no passcode, cookie, token or
+  gateway URL): **16/16 checks PASS**, exit 0
+  (`runs/live_check_phase4.log`, 03:09:57 UTC):
+  - `/builder` 200 with "pending approvals: 0" for all 9 projects (every sent
+    request on the live DB has already been approved or rejected, so 0 pending
+    is correct; the pending-list rendering with waiting and expired rows is
+    covered by the offline web tests in §3.9).
+  - `/builder/projects/7e6ef9e955c0` 200: `<h3>Pending approvals</h3>` section
+    present with the empty state "no sent request is waiting for a client
+    decision"; link `/builder/evidence?project=7e6ef9e955c0` present.
+  - `/builder/evidence` 200: **11 evidence record(s) found** across all
+    projects; `?project=7e6ef9e955c0` → **2**; with `&client=Ada` → **2**;
+    row shows `Uploaded to Box: oga-said-7e6ef9e955c0-request-…`; date filter
+    `2026-12-29..2026-12-29` → **2**.
+  - Bad filters: `?date_from=bad` → **400** with the "YYYY-MM-DD" message;
+    `?project=nope` → **404**; anonymous `/builder/evidence` → **303** to
+    `/builder/login` with no evidence text in the body.
+  - First pass of the check script was **15/16**: its own assertion expected
+    a "N pending approval" summary line on the project page, but that project
+    has 0 pending so the page correctly shows the empty state. The assertion
+    was fixed (accept either the summary line or the empty state) and the
+    rerun gave 16/16; no app code changed.
 
 ---
 
@@ -926,6 +1083,72 @@ bytes → 224,016 bytes after the fix; RIFF/WAVE) while `runs/`,
 token or passcode (re-checked with a regex scan: 0 matches in
 `runs/e2e_submission_p3.log`).
 
+### 3.9 Phase 4 build — suites + 1000-case rerun — 2026-12-29, Offline
+
+All runs in this subsection use fake/stub gateways and temp SQLite on
+`127.0.0.1`; no live API calls are made. The code tested here is
+byte-identical to the Sprite deploy in §2.17 (SHA-256 parity below).
+
+What changed (uncommitted until the commit that adds this section):
+
+| area | change |
+| - | - |
+| `.github/workflows/tests.yml` (**new**) | GitHub Actions workflow `tests`: triggers `push` (main), `pull_request`, `workflow_dispatch`; `permissions: contents: read`; job `offline-tests` (ubuntu-latest, Python 3.12, `pip install -r requirements.txt`, `python -m unittest discover -s tests -p "test_*.py" -v`, `python volume_test.py --out-dir runs`) and job `unit-only-no-web` (Python 3.14, no pip installs — the web test classes skip). Contains no secret or gateway env names. YAML parsed locally with PyYAML (`yaml.safe_load`: top-level keys `name`, `on`, `permissions`, `jobs`; jobs `offline-tests` with 5 steps, `unit-only-no-web` with 3 steps). |
+| `store.py` | `list_pending_approvals(conn, project_id, now)` — `status='sent'` requests with their latest link's `expires_at`/`created_at`, `link_expired`, `is_total`; `list_evidence(conn, project_id=, client=, date_from=, date_to=)` — approved/rejected requests joined to their project and latest used link; project and UTC-date filters in SQL, client filter as case-insensitive literal substring in Python (no SQL `LIKE` wildcards) |
+| `app.py` | project page: **Pending approvals** section (waiting/expired counts, total in kobo, one row per sent request with what/amount/state, expired rows point to Resend; token never stored or shown); home: pending count per project and link to `/builder/evidence`; new builder-only `GET /builder/evidence` with project select, client contains, UTC `date_from`/`date_to`; **400** on bad date / over-long filter / reversed range, **404** on unknown project; rows show request, project, client, decision, what, decided time (UTC), amount, Box evidence cell (uploaded name + Box file id, sanitized failure text, or "No Box evidence recorded yet"); `_what_text` falls back to the extraction item for `NEW_ITEM`; `_utc_text`, `_valid_utc_date`, `evidence_cell`, `pending_approvals_section` helpers |
+| `pinecone_compare.py` | `--project-id` (validated; project-scoped upsert with `_id = "<project_id>:<line_no>"` + `project_id` metadata, filtered search and filtered readiness check), `--targets-csv` (explicit target lines + optional primary line per case; rejects missing/duplicate/unknown rows, unknown case files, non-integer or unknown line numbers, missing columns), `compare_case(..., explicit_targets=, primary_line=, project_id=)`, `primary` summary block (`cases_with_primary`, `keyword_primary_at_1`, `pinecone_primary_at_1`), new JSON fields `project_id`, `targets_source`, `primary`, per-row `primary_line`, `keyword_top1_is_primary`, `pinecone_top1_is_primary`, CSV columns `primary_line`, `keyword_top1_is_primary`, `pinecone_top1_is_primary`; fixed the summary print typo `pinecone_hit_at_300` → `pinecone_hit_at_3` |
+| `tests/boq-confusing.csv`, `tests/boq-confusing-targets.csv` (**new**, made-up test data) | 20-line near-duplicate BOQ and hand-labelled targets/primary lines for the 10 kill-test cases |
+| `tests/test_phase4.py` (**new**, 27 tests) | `WorkflowAndDocsTests` 3 (workflow text + no secret/env names; AGENTS.md keeps the 10 rules verbatim and drops the kill-test-only brief; README keeps the validation sentence and states the Pinecone benchmark honestly), `ConfusingBoqTests` 8, `PendingApprovalsTests` 8 (web), `EvidenceSearchTests` 8 (web) |
+| `AGENTS.md`, `README.md`, `docs/repo-metadata.md`, `docs/proofs.md` | AGENTS.md: original PRODUCT + RULES verbatim, built flow, repo map, pre-commit checks; README: global pitch + honest benchmark + Phase 4 section; repo description/topics for the owner to apply; this section |
+
+Final results on the final code:
+
+| environment | command | result | exit | log |
+| - | - | - | - | - |
+| Local Windows `.venv` (Python 3.12.1, FastAPI 0.168.5, uvicorn 0.58.0) | `.venv/Scripts/python.exe -m unittest discover -s tests -p "test_*.py"` | **Ran 332 tests in 459.803s … OK** (0 skipped) | **0** | `runs/local_tests_phase4.log` |
+| Local plain `py -3` (Python 3.12.1, no FastAPI) | `py -3 -m unittest discover -s tests -p "test_*.py"` | **Ran 217 tests in 11.757s … OK (skipped=115)** | **0** | `runs/py3_tests_phase4.log` |
+| Sprite `fierce-amber-dragon` (Python 3.14.8) | `.venv/bin/python -m unittest discover -s tests -p "test_*.py"` | **Ran 332 tests in 34.065s … OK** | **0** | `runs/sprite_tests_phase4.log` |
+| Volume + adversarial harness | `./.venv/Scripts/python.exe volume_test.py --out-dir runs` | **1000/1000 PASS, 0 failed** — 2026-12-29T03:27:45Z, seed 20261228 — R 300, M 110, K 120, S 130, A 160, I 120, P 60 | **0** | `runs/volume_phase4.log`, `runs/volume_test_20261229T032745Z.{json,csv}` |
+
+The 115 skipped tests on plain `py -3` are the FastAPI-dependent web classes:
+99 from Phases 2–3 + `PendingApprovalsTests` 8 + `EvidenceSearchTests` 8. The
+332-test count is 305 + 27 new tests (217 pure unit tests on plain `py -3`).
+
+What the 27 new tests cover (test names in `tests/test_phase4.py`):
+
+| area | tests |
+| - | - |
+| 1. CI + docs | `test_github_actions_workflow_runs_offline_tests_and_volume` (file exists; has `pull_request:`, `push:`, `workflow_dispatch:`, `permissions:`, Python `"3.12"` and `"3.14"`, `pip install -r requirements.txt`, the unittest discover line and `python volume_test.py --out-dir runs`; none of `OGASAID_PASSCODE`, the five gateway env names, `secrets.`, `conn_`, `ghp_`, `sk-`, `Bearer`), `test_agents_md_keeps_rules_and_drops_the_kill_test_only_brief` (all 10 rule lines verbatim incl. "Report exact pass/fail counts and exit codes. Masked exit is unknown."; no "TASK NOW: KILL TEST ONLY" / "FULL FLOW (do not build yet)"; mentions `docs/proofs.md` and the workflow), `test_readme_keeps_validation_wording_and_states_pinecone_honestly` (exact validation sentence; `hit@1`, `hit@3`, `not evidence that Pinecone is better`, `small builders`, `Nigerian`) |
+| 4. Confusing-BOQ benchmark helpers | `test_confusing_boq_has_near_duplicate_lines`, `test_targets_csv_parses_and_covers_every_case_file`, `test_targets_csv_rejects_bad_input` (missing row, line 99, `abc`, unknown case file, missing `target_lines` column, missing file → `ConfigError`), `test_hit_at_1_and_hit_at_3_differ_when_target_is_second` (mocked keyword puts the target second, mocked Pinecone first → keyword hit@1 False / hit@3 True, Pinecone hit@1 True, primary flags), `test_miss_outside_top3_and_empty_control`, `test_offline_project_scoped_run_uses_prefixed_documents_and_filter` (`main()` with fake HTTP: upsert `_id` `bench-test-1:1` + `project_id`, search body filter `{"project_id": {"$eq": "bench-test-1"}}`, report `project_id` / `targets_source` / `primary`, 20 documents upserted), `test_bad_project_id_is_a_config_error` (`"bad id!"` → exit 2), `test_primary_summary_is_none_without_explicit_primary_lines` |
+| 3. Pending approvals summary | `test_empty_state_when_no_request_is_waiting`, `test_dashboard_lists_pending_request_with_amount_expiry_and_no_token` (what, qty, NGN 340,000.00, "Waiting — link expires 2026-12-30 09:00 UTC", link token never in the page, no `/approve/` link; home "pending approvals: 1"), `test_approval_and_rejection_leave_the_pending_list`, `test_expired_link_is_flagged_and_resend_opens_a_new_one` (clock +73 h → "Link expired 2026-12-30 09:00 UTC — open the request and press Resend link"; resend → new expiry 2027-01-02T10:00:00+00:00, old link **410**), `test_two_pending_requests_are_summed_and_counted_separately` (total NGN 425,000.00; after one is approved "1 pending approval — total NGN 85,000.00"), `test_pending_new_item_shows_custom_rate_wording` ("New item (custom rate): chandeliers (qty 2)", NGN 150,000.00), `test_pending_row_escapes_boq_text` (XSS in BOQ description escaped), `test_pending_approvals_page_is_builder_only` (anonymous **303** → `/builder/login`, empty body, no "Cement"/"pending") |
+| 4. Box evidence search, builder-only | `test_builder_only_anonymous_is_redirected_without_data`, `test_lists_all_decided_evidence_and_hides_undecided_requests` (3 records: 2 approved + 1 rejected across 2 projects, 3 UTC days; "Uploaded to Box: stub-evidence.zip (Box file id 555)"; "Extra of a contract item: Cement (50kg bag) (qty 40)"; client HTML escaped; sent-only and draft requests absent; no "draft" text), `test_filter_by_project` (2 and 1 records; the results table contains only that project, the other project name appears only in the select; selected option), `test_filter_by_client_is_case_insensitive_literal_substring` ("ADA" → 2; "bola <b>" → 1 escaped; `%` → none; `_` → none; combined filter → none), `test_filter_by_date_range_in_utc` (single day, up-to, 2-day range, future → none), `test_bad_filters_are_refused_with_400_or_404` (`YYYY-MM-DD` message; reversed range message; 101-char client → 400; unknown project → 404), `test_failed_evidence_shows_sanitized_error_escaped` (error with `conn_secret9`, URL and `<script>` → `<span class='error'>Box upload failed</span>` followed by the sanitized message with `[connection]`/`[gateway]` placeholders, script escaped, raw values absent), `test_evidence_page_is_linked_from_home_and_project_dashboard` |
+
+### 3.10 Security / private-file scan (Phase 4 build) — 2026-12-29, Offline
+
+Scope: the 11 changed/new commit-eligible files (`AGENTS.md`, `README.md`,
+`app.py`, `store.py`, `pinecone_compare.py`, `.github/workflows/tests.yml`,
+`tests/test_phase4.py`, `tests/boq-confusing.csv`,
+`tests/boq-confusing-targets.csv`, `docs/repo-metadata.md`,
+`docs/proofs.md`), plus `git status`, `git check-ignore` and a scan of the new
+`runs/` logs. Checked for: passcode literals, gateway/connector URLs and
+connection ids, API key shapes (`sk-`, `AIza`, `gsk_`, `pcsk_`, `Bearer`),
+PEM blocks, real approval tokens, `.env`/SQLite/real-audio files. Result:
+**clean** — 0 matches for the forbidden shapes outside made-up test fixtures
+(`https://gw.example/pinecone/conn_1` and `https://gw.example/x` in
+`tests/test_phase4.py`; `gw.example` / `conn_secret9` / `evil.example`
+fixtures quoted in `docs/proofs.md`; `tests/test_phase4.py` also uses the
+existing test-only passcode constant from `test_core_web.py`). URLs in the
+changed files are only the public app URL, the public repo URL, the public
+GitHub API verify URL, `http://127.0.0.1`, `https://wa.me/?text=` and the
+made-up `*.example` fixtures. `git check-ignore` confirms `runs/` (new
+benchmark artifacts, logs and `live_check_phase4.py`) and `tests/audio-real/`
+stay ignored. The workflow file contains no secret or gateway env names
+(asserted by test). The new live logs (`runs/bench_confusing*.log`,
+`runs/live_check_phase4.log`, `runs/sprite_tests_phase4.log`) contain no
+gateway URL, `conn_` id, passcode, approval token or cookie when scanned with
+the same patterns as the source files (the live check prints only statuses,
+markers and counts by design).
+
 ---
 
 ## 4. Exit codes
@@ -952,7 +1175,7 @@ token or passcode (re-checked with a regex scan: 0 matches in
 | code | meaning |
 | - | - |
 | 0 | index upserted, every line searchable, report saved |
-| 2 | config/setup error; no calls made |
+| 2 | config/setup error (missing `PINECONE_GW`, invalid `--project-id`, bad/missing `--targets-csv`); no calls made |
 | 3 | gateway error or documents not searchable before `--ready-timeout`; no report |
 
 `volume_test.py`
@@ -975,14 +1198,15 @@ token or passcode (re-checked with a regex scan: 0 matches in
 ```bash
 py -3 -m venv .venv
 ./.venv/Scripts/python.exe -m pip install -r requirements.txt
-./.venv/Scripts/python.exe -m unittest discover -s tests -p "test_*.py" -v   # 280 OK, exit 0
-py -3 -m unittest discover -s tests -p "test_*.py"                            # 195 OK, 85 skipped, exit 0
+./.venv/Scripts/python.exe -m unittest discover -s tests -p "test_*.py" -v   # 332 OK, exit 0
+py -3 -m unittest discover -s tests -p "test_*.py"                            # 217 OK, 115 skipped, exit 0
 ./.venv/Scripts/python.exe volume_test.py --out-dir runs                      # 1000/1000 PASS, 0 failed, exit 0
 ```
 
-(The counts in the comments are for the final pre-submission fixes build,
-2026-12-29; the builder-feedback build of 2026-12-28 gave 245 / 182 + 63
-skipped, as listed in §1 and §3.1.)
+(The counts in the comments are for the Phase 4 build, 2026-12-29; the final
+pre-submission fixes build gave 280 / 195 + 85 skipped, the builder-feedback
+build of 2026-12-28 gave 245 / 182 + 63 skipped, and Phase 3 gave 305 / 206 +
+99 skipped, as listed in §1 and §3.1–§3.9.)
 
 On Linux/Sprite the same is `python3 -m venv .venv && .venv/bin/python -m pip
 install -r requirements.txt && .venv/bin/python -m unittest discover -s tests -p
@@ -1046,10 +1270,33 @@ python box_check.py ; echo "exit=$?"
 With `OGASAID_BOX_FOLDER_NAME`/`OGASAID_BOX_FOLDER_PATH` set, a mismatch stops
 with exit 2 before any upload.
 
-### 5.5 Pinecone comparison (legacy project-less path)
+### 5.5 Pinecone comparison (project-scoped benchmark; legacy path)
 
 Requires the `oga-said-boq` document index (schema field `text`, full-text
 search, no embedding model) and `PINECONE_GW`.
+
+Project-scoped benchmark #2 (20 near-duplicate made-up lines, explicit
+targets, documents upserted with `_id = "<project_id>:<line_no>"` and
+`project_id` metadata, every search filtered to that project):
+
+```bash
+.venv/bin/python pinecone_compare.py \
+  --boq tests/boq-confusing.csv \
+  --cases-json runs/killtest_20261227T001607Z.json \
+  --targets-csv tests/boq-confusing-targets.csv \
+  --project-id bench-confusing-20261229 --out-dir runs ; echo "exit=$?"
+```
+
+`--cases-json` is the saved kill-test JSON (private run artifact, git-ignored
+`runs/`; no new Deepgram/Gemini calls are made). Use a fresh `--project-id`
+per run or `--skip-upsert` for a read-only rerun; a bad project id or a bad
+targets CSV exits **2** before any call.
+
+Legacy project-less path (benchmark #1, 8-line `tests/boq-demo.csv`, document
+ids `"1".."8"`, unfiltered search — reproduces the 2026-12-27 run on an index
+that holds only those documents; on the live index, which now also holds
+project-scoped `<project_id>:<line_no>` documents, the unfiltered search
+would mix them in, so use the project-scoped command above):
 
 ```bash
 python pinecone_compare.py --out-dir runs ; echo "exit=$?"
@@ -1190,6 +1437,18 @@ on `/try`; two Box uploads. Sanitized outputs:
 | `full_suite_py3_phase3_prefix.log` | `7afbbc25fe6dfd26c00f8c9e898b77c5980495e8ed4585f8cb628ce524bc499a` |
 | `full_suite_py3_phase3_final.log` | `bc6297f0c1095734295b9917e58997d1558eb7a3fa3fa59bf14c41ee26506054` |
 | `phase3_module_recheck.log` | `57396474566e7720842b1550a8b86c462bb318a30376be723f6a8969240aa206` |
+| `pinecone_compare_20261229T030806Z.csv` | `1963827cc33b6102c36c72f8701ad1ebd0fa2c7bd17b8f1ed81135dc83bf98e6` |
+| `pinecone_compare_20261229T030806Z.json` | `07c0901ca973d26a5838875994fd5746c37a71678d227bca51beed64aae147d0` |
+| `bench_confusing.log` | `07e4c588c736d3bb52810fa9dd90cb6fe9816fda789db499400d5ce5c4b9bcb8` |
+| `bench_confusing_attempt2.log` | `2ad008dc65505dbfe65330e9d7f60db5fd532f057d95bc156657ea3bbbe79719` |
+| `live_check_phase4.py` | `ad5a7c25b80134ec03b4512b0b50f8df98356558f15e6c4b30ba5807d4d656ac` |
+| `live_check_phase4.log` | `a1bcc0def7e665ccab5429fab8e8b742245304022b3addf6bddf81aa993184ef` |
+| `sprite_tests_phase4.log` | `c74cc7e0718efb7e52c6f89bfcd8145a545d75aec824b0e25ae2c5e8afb4f135` |
+| `local_tests_phase4.log` | `f97d5990f7b321c4ccfc9b912dfb6205655f17d22a24755c03be4a7cd2a38ce5` |
+| `py3_tests_phase4.log` | `9756556bc253efec0923f0b2e1bf65db2eb4d8ec5771643b68a306ce3091c697` |
+| `volume_phase4.log` | `7693c91c4d9f832c5383d21f35bbbfcfbdee906e8a48520463049f1f394f6c7f` |
+| `volume_test_20261229T032745Z.json` | `6770add122d1e1af00ce10eb3b363ce26d5874ddf2a05eabb500b74b42377936` |
+| `volume_test_20261229T032745Z.csv` | `a9b6b7c2d45288f347561728e0d5318e63304b9bed4995b099b8d95d3f9cb1d9` |
 
 The two `*_error.json` artifacts from the 2026-12-26 HTTP 404 attempts are also
 in `runs/` but contain the connector gateway URL, so they are intentionally not
