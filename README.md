@@ -9,6 +9,8 @@ Small builders everywhere quote from a priced list — a BOQ, a contract, a pric
 - **Live app:** https://fierce-amber-dragon-cam6c.sprites.app/builder/login — builder passcode submitted separately, never stored in this repo.
 - **Public demo (no passcode):** https://fierce-amber-dragon-cam6c.sprites.app/try — upload one voice note against a made-up sample BOQ; nothing is saved or sent.
 - **Judging without the passcode:** open `/try`, read the code and tests, and reproduce everything offline with the commands at the end.
+- **Demo video:** https://youtube.com/shorts/YXw2w0Yq8w8
+- **X post:** https://x.com/Dannyart_/status/2138403854320545823
 
 ## Judge in 30 seconds
 
