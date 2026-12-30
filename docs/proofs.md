@@ -62,8 +62,8 @@ suite 373/373 OK, `py -3` 238 OK + 135 skipped, volume 1000/1000 at 00:56:11
 UTC, adversarial 100/100 at 00:57:42 UTC, §3.18), was uploaded to the Sprite
 (SHA-256 local = Sprite), passed the Sprite suite 373/373 (§3.18), was
 restarted at 00:58:04 UTC Sprite clock (§2.21), passed the external read-only
-GETs (§2.21), and was pushed to GitHub (the CI result for that commit is
-recorded in §3.20 in the docs-only follow-up commit). No live
+GETs (§2.21), was pushed to GitHub and passed GitHub Actions CI run
+`52650835393` on commit `e3da22c` (success, §3.20). No live
 voice E2E or `/try` POST was run on this build (rules-only change; the new
 rules are proven offline and by the Sprite suite). Note: the Sprite VM clock
 was about 7 minutes behind the local Windows clock at that time (restart at
@@ -153,6 +153,7 @@ are listed at the end so copies can be checked.
 | Volume + adversarial harness rerun (submission-blocker fix build) | 2026-12-30 00:56:11 / 00:57:42 UTC | Offline/stubbed | `volume_test.py` **1000/1000 PASS**, 0 failed (R 300, M 110, K 120, S 130, A 160, I 120, P 60, seed 20261228); `adversarial_test.py` **100/100 PASS**, 0 failed (D 15, P 11, S 11, U 12, L 14, C 12, G 11, A 7, T 7) | **0** |
 | Deploy + restart of the submission-blocker fix build + external live check | 2026-12-30 00:58:04 UTC restart (Sprite clock; local ~01:05 UTC), 01:05:32 UTC GETs | Live (deploy + read-only GETs) | active (running), `MainPID=1351`, `NRestarts=0`, `ActiveEnterTimestamp=Wed 2026-12-30 00:58:04 UTC`; login 200, `/try` 200, `/static/recorder.js` 200, `/builder` + `/builder/evidence` 303 → login, `/receipt/not-a-real-token.txt` 404; 6/6 `/try` transparency markers; local = Sprite SHA-256 (§2.21) | — |
 | Secret/private-file scan (submission-blocker fix build) | 2026-12-30 | Offline | clean (see §3.19) | — |
+| GitHub Actions run for push `e3da22c` (submission-blocker fix build, `.github/workflows/tests.yml`) | 2026-12-30 01:01:04–01:02:20 UTC | GitHub-hosted runner (offline tests) | run `52650835393` **completed / success** — both jobs success: Python 3.14 pure-stdlib unit tests, and Python 3.12 offline suite (373 tests) + 1000-case volume + 100-case adversarial harness | 0 (run conclusion: success) |
 | Cold boot (Sprite reboot) | — | — | **not tested** | — |
 
 ---
@@ -1898,6 +1899,28 @@ benign fixtures and public URLs:
 
 ---
 
+### 3.20 CI — GitHub Actions run 52650835393 on commit e3da22c — 2026-12-30 01:01:04–01:02:20 UTC, Offline (CI, fake gateways)
+
+Checked anonymously via `curl https://api.github.com/repos/Skylord1222A/Oga-Said-/actions/runs`
+(no credentials, no `gh` CLI). Run **52650835393** on commit
+`e3da22c950e25a87e3ef37b14fa3ce53b1a37f70` (`refs/heads/main` = local HEAD at
+push time, event `push`): `status=completed`, `conclusion=success`, created
+2026-12-30T01:01:04Z, updated 01:02:20Z,
+`https://github.com/Skylord1222A/Oga-Said-/actions/runs/52650835393`.
+
+| job | id | started–completed (UTC) | conclusion | steps |
+| - | - | - | - | - |
+| Offline suite + 1000-case harness (Python 3.12, fake gateways) | 162935411795 | 01:01:11–01:02:19 | **success** | checkout, setup-python 3.12, install dependencies, **Offline test suite** (373 tests, FastAPI + SQLite on 127.0.0.1, fake Deepgram/Gemini/Box/Pinecone), **1000-case stubbed volume harness**, **100-case targeted adversarial harness** — all success |
+| Unit tests without the web stack (Python 3.14, no pip installs) | 162935412282 | 01:01:18–01:01:28 | **success** | checkout, setup-python 3.14, pure-stdlib unit tests (web classes skip) |
+
+No secrets or gateway env vars are configured in CI; the workflow uses fakes
+only. The CI run itself produces no local artifact (the polling log
+`runs/ci_blockers.log` holds only timestamps and the anonymous API status; its
+hash is in §6). A docs-only follow-up commit added this record to the README
+and this file; its own CI run was checked the same way after pushing.
+
+---
+
 ## 4. Exit codes
 
 `killtest.py`
@@ -2262,6 +2285,7 @@ on `/try`; two Box uploads. Sanitized outputs:
 | `adversarial_test_20261230T005742Z.csv` | `07f98e0859bdfa79fc470f21effec123b0e1d72e5e0c51e5d455d3fdc5d864f0` (same rows as the audit-build run) |
 | `live_check_blockers.log` | `c7e5f8db46cb661a669a4fcd9e62845d95df258f691c9b980c97a9ff855f70cc` |
 | `secret_scan_blockers.log` | `e9d56226ad9778d57d88a62b98f084595808a8b85a80cabd2b462e5a93325f34` |
+| `ci_blockers.log` | `81f435b31bb5ddb6adc268f6f55695076df3968581a452029d33ea00c46a57f3` |
 
 The GitHub Actions run `52440548887` has no local artifact; its state is
 verifiable anonymously at
@@ -2270,6 +2294,11 @@ The audit-build CI run `52630766072` (commit `716efb3`, success — §3.17) also
 has no local artifact; its state is verifiable anonymously at
 `https://api.github.com/repos/Skylord1222A/Oga-Said-/actions/runs/52630766072`.
 The only local file from polling it is `runs/ci_audit.log` (timestamps and
+`status conclusion updated_at` lines only; not a build artifact).
+The submission-blocker build CI run `52650835393` (commit `e3da22c`, success —
+§3.20) also has no local artifact; its state is verifiable anonymously at
+`https://api.github.com/repos/Skylord1222A/Oga-Said-/actions/runs/52650835393`.
+The only local file from polling it is `runs/ci_blockers.log` (timestamps and
 `status conclusion updated_at` lines only; not a build artifact).
 
 The two `*_error.json` artifacts from the 2026-12-26 HTTP 404 attempts are also
