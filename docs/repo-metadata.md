@@ -1,16 +1,16 @@
 # Repo description and topics (owner action)
 
-The build environment has no GitHub CLI (`gh` is not installed) and no GitHub
-credentials are stored or allowed there, so the repository description and
-topics below were **prepared but not applied** by the agent. Apply them once
-from a machine with `gh` logged in, or paste the description and topics in the
-GitHub web UI (repo **Settings** → **General** → Description / Topics; the
-topics box is on the repo page next to "About").
+The build environment has no GitHub CLI (`gh` is not installed; re-checked
+2026-12-30) and no GitHub credentials are stored or allowed there, so the
+repository description and topics below were **prepared but not applied** by
+the agent. Apply them once from a machine with `gh` logged in, or paste the
+description and topics in the GitHub web UI (repo **Settings** → **General** →
+Description / Topics; the topics box is on the repo page next to "About").
 
 ## Description
 
 ```
-Voice note -> priced BOQ variation -> client approval link -> evidence in Box. FastAPI + SQLite on a Fly.io Sprite, built for small builders everywhere (Nigerian site proof).
+Voice note -> priced BOQ variation -> client approval link -> evidence in Box. FastAPI + SQLite on a Fly.io Sprite, built for small builders everywhere (tested with real Nigerian site voice notes, 8/10).
 ```
 
 ## Topics
@@ -23,7 +23,7 @@ fastapi sqlite python sprites fly-io voice-notes deepgram gemini gemini-api pine
 
 ```bash
 gh repo edit Skylord1222A/Oga-Said- \
-  --description "Voice note -> priced BOQ variation -> client approval link -> evidence in Box. FastAPI + SQLite on a Fly.io Sprite, built for small builders everywhere (Nigerian site proof)." \
+  --description "Voice note -> priced BOQ variation -> client approval link -> evidence in Box. FastAPI + SQLite on a Fly.io Sprite, built for small builders everywhere (tested with real Nigerian site voice notes, 8/10)." \
   --add-topic fastapi \
   --add-topic sqlite \
   --add-topic python \
@@ -58,7 +58,12 @@ Expected: the description above and the 18 topics.
   contract list needs the same loop: hear it, price it in the contract's own
   unit, get the client's yes, keep the evidence. Nothing in the app is
   Nigeria-specific except the currency (NGN, integer kobo) and the Pidgin /
-  trade-slang matching that was proven on Nigerian site voice notes.
-- **Nigerian site proof** — the 10-builder validation, the real-voice kill
-  test (8/10) and the live E2E runs on Nigerian building terms; see README and
-  `docs/proofs.md`.
+  trade-slang matching that was tested with real Nigerian site voice notes
+  (8/10).
+- **Tested with real Nigerian site voice notes (8/10)** — the speech kill
+  test on recordings made in a Nigerian site setting scored 8/10 (both misses
+  came from the transcript, not tuned since), and the live E2E runs used
+  Nigerian building terms and Pidgin. The 10-builder validation is
+  self-reported, role-only field feedback (10 replies, 8 completed
+  approval/rejection, 1 stopped, 1 dashboard-only): there was no pilot
+  programme, no paying users and no revenue. See README and `docs/proofs.md`.

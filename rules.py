@@ -74,6 +74,7 @@ _CHANGE_PHRASES = (
     ("do", "not"), ("don", "t"), ("never", "add"), ("not", "add"), ("stop", "add"),
     ("stop", "adding"), ("send", "back"), ("take", "back"), ("bring", "back"),
     ("give", "back"), ("no", "add"), ("no", "buy"), ("no", "put"),
+    ("no", "go", "use"), ("no", "charge"),
 )
 # Transcript-side change wording. "do not remove/change/drop ..." is a
 # positive instruction, so action phrases are skipped when negated, and SQL
@@ -84,6 +85,12 @@ _TRANSCRIPT_NEGATIVE_COMMAND_PHRASES = (
     ("don", "t", "add"), ("don", "t", "need"), ("don", "t", "put"),
     ("don", "t", "buy"), ("no", "add"), ("no", "buy"), ("no", "put"),
     ("not", "buy"), ("not", "put"), ("never", "put"), ("never", "buy"),
+)
+# Spoken removal wording that does not use a change prefix: "we no go use the
+# five bags again", "abeg no charge am". Positive "we go use five bags" and
+# "add five bags" do not contain these phrases.
+_TRANSCRIPT_CHANGE_PHRASES = (
+    ("no", "go", "use"), ("no", "charge"),
 )
 _TRANSCRIPT_ACTION_PHRASES = (
     ("send", "back"), ("take", "back"), ("bring", "back"),
@@ -145,6 +152,19 @@ def _return_intent(tokens):
     return None
 
 
+def _cut_from_intent(tokens):
+    """'cut five bags from the cement' -> deduction wording."""
+    width = len(tokens)
+    for i, token in enumerate(tokens):
+        if token != "cut":
+            continue
+        if _negated_before(tokens, i):
+            continue
+        if "from" in tokens[i + 1:i + 6]:
+            return "cut ... from"
+    return None
+
+
 def _change_intent(action):
     tokens = compare.normalize_text(action)
     found = _phrase_intent(tokens, _CHANGE_PHRASES)
@@ -154,12 +174,15 @@ def _change_intent(action):
         for prefix in _CHANGE_PREFIXES:
             if token.startswith(prefix):
                 return token
-    return _return_intent(tokens)
+    return _cut_from_intent(tokens) or _return_intent(tokens)
 
 
 def _transcript_change_intent(transcript):
     tokens = compare.normalize_text(transcript)
     found = _phrase_intent(tokens, _TRANSCRIPT_NEGATIVE_COMMAND_PHRASES)
+    if found:
+        return found
+    found = _phrase_intent(tokens, _TRANSCRIPT_CHANGE_PHRASES)
     if found:
         return found
     width = len(tokens)
@@ -189,6 +212,9 @@ def _transcript_change_intent(transcript):
                     return "take off"
             elif "out" in window:
                 return token + " out"
+    found = _cut_from_intent(tokens)
+    if found:
+        return found
     return _return_intent(tokens)
 
 
@@ -216,6 +242,29 @@ def _result(decision, reason, *, matched_line=None, billable_qty=None, unit_rate
         "amount_kobo": amount_kobo,
         "sendable": bool(sendable),
     }
+
+
+# A spoken quantity more than this many times the BOQ line quantity (or the
+# covered quantity for a stated total) is treated as a likely mis-hearing.
+_LARGE_QTY_MULTIPLE = Decimal("20")
+
+
+def _unusually_large(qty, base_qty):
+    base = base_qty if base_qty and base_qty > 0 else Decimal("1")
+    return qty > base * _LARGE_QTY_MULTIPLE
+
+
+def _large_qty_result(line, qty, base_qty, base_label):
+    base = base_qty if base_qty and base_qty > 0 else Decimal("1")
+    return _result(
+        UNSURE,
+        "quantity %s %s is unusually large: %s on line %d is %s %s and this is more than %d times that; "
+        "the builder must confirm it before this can be priced"
+        % (qty_text(qty), line["unit"], base_label, line["line_no"], qty_text(base), line["unit"],
+           int(_LARGE_QTY_MULTIPLE)),
+        matched_line=line,
+        notes=["Unusually large quantity: confirmation required from the builder before sending."],
+    )
 
 
 def decide(extraction: dict, boq_lines: list[dict], transcript=None,
@@ -324,6 +373,8 @@ def decide(extraction: dict, boq_lines: list[dict], transcript=None,
         )
 
     if qtype == "additional":
+        if _unusually_large(qty, line_qty):
+            return _large_qty_result(line, qty, line_qty, "the BOQ quantity")
         amount = qty_times_rate_kobo(qty, line["rate_kobo"])
         return _result(
             MORE_OF_ITEM,
@@ -351,6 +402,8 @@ def decide(extraction: dict, boq_lines: list[dict], transcript=None,
         if extra < 0:
             extra = Decimal("0")
     covered = line_qty + extra
+    if _unusually_large(qty, covered):
+        return _large_qty_result(line, qty, covered, "the covered quantity")
     if extra > 0:
         covered_text = "%s (BOQ %s + approved extras %s)" % (
             qty_text(covered), qty_text(line_qty), qty_text(extra)

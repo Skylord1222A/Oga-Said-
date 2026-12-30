@@ -52,6 +52,22 @@ UTC (then again at 22:43:33 UTC to clear the in-memory `/try` limiter), passed
 the Sprite suite 365/365 and external read-only GETs, and passed **Live E2E #6
 90/90** on attempt 4 at 22:51:38 UTC (project `ed823ee85cc1`, Deepgram + Gemini
 + Pinecone + Box). Attempts 1–3 of that E2E are disclosed in §2.20.
+The **submission-blocker fix build** (2026-12-30; only `rules.py`, a new test
+file and docs changed: spoken removal phrases "We no go use …", "Cut … from
+…", "no charge" → UNSURE / no amount / not sendable; quantities above 20× the
+BOQ line or covered quantity → UNSURE with a warning; README trimmed with the
+long history moved to appendix §9; claims corrected; repo metadata prepared
+but not applied because `gh` is absent) passed its offline gates first (venv
+suite 373/373 OK, `py -3` 238 OK + 135 skipped, volume 1000/1000 at 00:56:11
+UTC, adversarial 100/100 at 00:57:42 UTC, §3.18), was uploaded to the Sprite
+(SHA-256 local = Sprite), passed the Sprite suite 373/373 (§3.18), was
+restarted at 00:58:04 UTC Sprite clock (§2.21), passed the external read-only
+GETs (§2.21), and was pushed to GitHub (the CI result for that commit is
+recorded in §3.20 in the docs-only follow-up commit). No live
+voice E2E or `/try` POST was run on this build (rules-only change; the new
+rules are proven offline and by the Sprite suite). Note: the Sprite VM clock
+was about 7 minutes behind the local Windows clock at that time (restart at
+Sprite 00:58:04 UTC = local ~01:05 UTC).
 
 Raw artifacts live in the git-ignored `runs/` directory; their SHA-256 hashes
 are listed at the end so copies can be checked.
@@ -131,6 +147,12 @@ are listed at the end so copies can be checked.
 | Deploy + restart of the audit P0/P1 fix build + external live check | 2026-12-29 22:34:54 / 22:43:33 UTC restart, 22:51:59 UTC GETs | Live (deploy + read-only GETs) | active (running), `MainPID=919`, `NRestarts=0`, `ActiveEnterTimestamp=Tue 2026-12-29 22:43:33 UTC`; login 200, `/try` 200, `/static/recorder.js` 200, `/builder` + `/builder/evidence` 303 → login, `/receipt/not-a-real-token.txt` 404; local = Sprite SHA-256 (§2.19) | — |
 | Live E2E #6 — audit P0/P1 fix build, scripted, sanitized | 2026-12-29 22:43–22:51 UTC (attempt 4 log mtime 22:51:38 UTC) | Live (Deepgram + Gemini + Pinecone + Box) | **90/90 checks PASS**, exit **0** — project `ed823ee85cc1`, requests #21–#23; attempts 1 (15/16, harness expectation), 2 (85/90, transient Box gateway HTTP 500 `oauth_unreachable`), 3 (89/90, `/try` per-IP 429 after repeated runs) disclosed in §2.20 | **0** (attempt 4) |
 | Secret/private-file scan (audit P0/P1 fix build) | 2026-12-29 | Offline | clean (see §3.16) | — |
+| Automated test suite, local Windows `.venv` (submission-blocker fix build) | 2026-12-30 (local clock; log 00:57:47Z start) | Offline | **373/373 OK** (438.705 s, 0 skipped) | **0** |
+| Automated test suite, plain `py -3` (submission-blocker fix build) | 2026-12-30 | Offline | **Ran 238 tests … OK (skipped=135)** (32.558 s) | **0** |
+| Automated test suite, Sprite `~/oga-said/.venv` (submission-blocker fix build, Python 3.14.8) | 2026-12-30 00:5x UTC (Sprite clock) | Offline | **373/373 OK** (37.753 s) | **0** |
+| Volume + adversarial harness rerun (submission-blocker fix build) | 2026-12-30 00:56:11 / 00:57:42 UTC | Offline/stubbed | `volume_test.py` **1000/1000 PASS**, 0 failed (R 300, M 110, K 120, S 130, A 160, I 120, P 60, seed 20261228); `adversarial_test.py` **100/100 PASS**, 0 failed (D 15, P 11, S 11, U 12, L 14, C 12, G 11, A 7, T 7) | **0** |
+| Deploy + restart of the submission-blocker fix build + external live check | 2026-12-30 00:58:04 UTC restart (Sprite clock; local ~01:05 UTC), 01:05:32 UTC GETs | Live (deploy + read-only GETs) | active (running), `MainPID=1351`, `NRestarts=0`, `ActiveEnterTimestamp=Wed 2026-12-30 00:58:04 UTC`; login 200, `/try` 200, `/static/recorder.js` 200, `/builder` + `/builder/evidence` 303 → login, `/receipt/not-a-real-token.txt` 404; 6/6 `/try` transparency markers; local = Sprite SHA-256 (§2.21) | — |
+| Secret/private-file scan (submission-blocker fix build) | 2026-12-30 | Offline | clean (see §3.19) | — |
 | Cold boot (Sprite reboot) | — | — | **not tested** | — |
 
 ---
@@ -1036,6 +1058,69 @@ sample clip), 2 Box uploads.
 
 ---
 
+### 2.21 Deploy of the submission-blocker fix build + restart + external live check — 2026-12-30 00:58–01:06 UTC, Live (deploy + read-only GETs)
+
+Scope: submission-blocker fix build. Only `rules.py` (spoken removal phrases
+→ UNSURE; quantity more than 20× the BOQ line / covered quantity → UNSURE with
+a warning), the new `tests/test_submission_blockers.py`, `README.md`,
+`docs/proofs.md` and `docs/repo-metadata.md` changed; no other app code or
+templates changed. Files were uploaded with tar-over-stdio to
+`/home/sprite/oga-said` (the Sprite copy is not a git repo). SHA-256 was
+checked local = Sprite right after upload and again for the final doc text
+after the commit:
+
+| file | SHA-256 (local = Sprite at upload) |
+| - | - |
+| `rules.py` | `d34af99603e9b578c1618ae6b017d71e652e2be6a2081a3a5ff778a9c314af15` |
+| `tests/test_submission_blockers.py` | `49933e6c6720a644816a4f4c7d6290ea406bbae0e4ed6fbb274942a61619ac7d` |
+| `README.md` | `3d47e656391af8f7b12e9b8c88fbf13c7fee15484f1049609716eb34aa431eba` (at upload; updated afterwards with the deploy/live/CI results and re-uploaded, SHA-256 parity re-checked local = Sprite) |
+| `docs/proofs.md` | `47e4960764701c3b88bd885917c77a9f19cfec1841ecd07e6da82fc2059001dd` (at upload; updated afterwards and re-uploaded, parity re-checked) |
+| `docs/repo-metadata.md` | `d85162270ba29b5f73316225721eba2cd2211e2a4776223cc511456e44e760d6` (at upload; re-uploaded with the doc update, parity re-checked) |
+
+The Sprite offline suite (§3.18) was run **without** sourcing
+`service.env` (no live calls, no secret output). Deploy/restart happened only
+after that suite passed 373/373.
+
+**Restart (Sprite clock; the Sprite VM clock was ~7 minutes behind the local
+Windows clock at this moment: local 01:05 UTC = Sprite 00:58 UTC):**
+
+```
+RESTART_AT=20261230T005804Z
+ActiveState=active
+SubState=running
+ActiveEnterTimestamp=Wed 2026-12-30 00:58:04 UTC
+MainPID=1351
+NRestarts=0
+active
+```
+
+**External live check** (`runs/live_check_blockers.log`, GET only, no cookies,
+no secrets, header time 2026-12-30T01:05:32Z local clock):
+
+```
+GET /builder/login -> 200
+GET /try -> 200
+GET /static/recorder.js -> 200
+GET /builder -> 303 redirect=/builder/login
+GET /builder/evidence -> 303 redirect=/builder/login
+GET /receipt/not-a-real-token.txt -> 404
+try_transparency_markers:
+  1 What this demo runs live:
+  1 no Pinecone search
+  1 no Box evidence upload
+  1 no real approval
+  1 Pinecone-first BOQ search
+  1 single-use 72-hour client approval links
+login_markers: passcode=2 form=1
+try_post: not posted (GET-only check; no live voice call made)
+```
+
+No live voice E2E and no `/try` POST were run on this build; the new removal
+phrases and the 20× large-quantity rule are covered by the offline suite,
+both harnesses and the Sprite suite only.
+
+---
+
 ## 3. Offline batches
 
 ### 3.1 Full test suite — 2026-12-28 local, Offline
@@ -1740,6 +1825,77 @@ No secrets or gateway env vars are configured in CI; the workflow uses fakes
 only. The CI run itself produces no local artifact (the polling log
 `runs/ci_audit.log` holds only timestamps and the anonymous API status).
 
+### 3.18 Submission-blocker fix build — suites + 1000-case + 100-case reruns — 2026-12-30, Offline
+
+Scope: submission-blocker fix build. Changed: `rules.py` (added spoken removal
+wording "no go use", "no charge", "cut … from" for the transcript and the
+action → UNSURE / no amount / not sendable, alongside the existing
+remove/change phrases; added the large-quantity guard: a quantity more than
+20× the BOQ line quantity — or, for a stated total, more than 20× the covered
+quantity — → UNSURE with no amount, no rate, `sendable=false` and the note
+"Unusually large quantity: confirmation required from the builder before
+sending."); new `tests/test_submission_blockers.py` (8 tests in 3 classes:
+`RemovalPhraseRuleTests` 3, `LargeQuantityRuleTests` 3, `SubmissionBlockerWebTests`
+2 web tests); `README.md`, `docs/proofs.md`, `docs/repo-metadata.md`. No other
+app code changed.
+
+| environment | command | result | exit | log |
+| - | - | - | - | - |
+| Local Windows `.venv` (Python 3.12.1, FastAPI 0.168.5, uvicorn 0.58.0) | `.venv/Scripts/python.exe -m unittest discover -s tests -p "test_*.py"` | **Ran 373 tests in 438.705s … OK** (0 skipped) | **0** | `runs/suite_venv_20261230T005747Z.log` |
+| Local plain `py -3` (Python 3.12.1, no FastAPI) | `py -3 -m unittest discover -s tests -p "test_*.py"` | **Ran 238 tests in 32.558s … OK (skipped=135)** | **0** | `runs/suite_py3_20261230T005747Z.log` |
+| Sprite `fierce-amber-dragon` (Python 3.14.8) | `.venv/bin/python -m unittest discover -s tests -p "test_*.py"` | **Ran 373 tests in 37.753s … OK** | **0** | `runs/sprite_blockers_tests.log` |
+| Volume harness | `./.venv/Scripts/python.exe volume_test.py --out-dir runs` | **1000/1000 PASS, 0 failed** — 2026-12-30T00:56:11Z, seed 20261228 — R 300, M 110, K 120, S 130, A 160, I 120, P 60, `unique_ids: True` | **0** | `runs/volume_20261230T005401Z.log`, `runs/volume_test_20261230T005611Z.{json,csv}` |
+| Adversarial harness | `./.venv/Scripts/python.exe adversarial_test.py --out-dir runs` | **100/100 PASS, 0 failed** — 2026-12-30T00:57:42Z — D 15, P 11, S 11, U 12, L 14, C 12, G 11, A 7, T 7, `unique_ids: True` | **0** | `runs/adversarial_20261230T005401Z.log`, `runs/adversarial_test_20261230T005742Z.{json,csv}` |
+
+Test count arithmetic: 365 (audit P0/P1 build suite) + 8 new in
+`tests/test_submission_blockers.py` = **373**. New web (FastAPI-dependent)
+tests: 2 (`SubmissionBlockerWebTests`), so plain `py -3` skips 133 + 2 = **135**
+and runs 238. New non-web tests: `RemovalPhraseRuleTests` 3 and
+`LargeQuantityRuleTests` 3 (6 rule tests: the three removal transcripts, the
+three removal action wordings, positive controls "add five bags" NGN 42,500.00
+and "fifteen extra boxes" floor tiles NGN 270,000.00, the 10-million additional
+and total cases, and the 4,000/4,001 boundary plus normal totals). The web
+tests confirm a removal-phrase card is `UNSURE`, not sendable, shows no
+NGN 340,000.00, send answers **409 not sendable (UNSURE)** and no link row is
+created; and a 10-million card is `UNSURE` with "unusually large", no
+NGN 85,000,000,000.00, send 409 and no link row. The volume and adversarial
+harnesses were re-run on the new rules with the same seed: 1000/1000 and
+100/100, so the new UNSURE rules did not regress any earlier case (every
+existing fixture is at most 6× its BOQ line quantity, below the 20× guard).
+The new rules were run in the Sprite suite before the service was restarted
+(§2.21).
+
+### 3.19 Security / private-file scan (submission-blocker fix build) — 2026-12-30, Offline
+
+Scope: all changed/new commit-eligible files (`rules.py`,
+`tests/test_submission_blockers.py`, `README.md`, `docs/proofs.md`,
+`docs/repo-metadata.md`) and the new logs/artifacts
+(`runs/suite_venv_20261230T005747Z.log`, `runs/suite_py3_20261230T005747Z.log`,
+`runs/sprite_blockers_tests.log`, `runs/volume_20261230T005401Z.log`,
+`runs/adversarial_20261230T005401Z.log`, `runs/live_check_blockers.log`,
+`runs/volume_test_20261230T005611Z.{json,csv}`,
+`runs/adversarial_test_20261230T005742Z.{json,csv}`), plus `git status` and
+`git check-ignore` (`runs/` and `tests/audio-real/` confirmed ignored).
+Patterns: passcode literals/assignments, gateway or connector URLs and
+connection ids (`conn_*`), API key shapes (`sk-`, `AIza`, `gsk_`, `pcsk_`,
+`ghp_`), `Bearer`, PEM blocks, `.env`/SQLite/real-audio files, and every
+`http(s)://` URL. Result: **clean**. The only pattern hits are pre-existing
+benign fixtures and public URLs:
+
+- `README.md`: the public app URLs
+  `https://fierce-amber-dragon-cam6c.sprites.app/builder/login` and `/try`.
+- `docs/repo-metadata.md`: the public GitHub API repo URL.
+- `docs/proofs.md` (unchanged lines from earlier builds): public app/GitHub
+  URLs, `127.0.0.1` test hosts, `wa.me`, the sanitizer test inputs
+  (`gw.example`, `conn_secret9`, `Bearer sk-live-abcdef123456`), and the
+  placeholder `OGASAID_PASSCODE='choose-a-passcode'` in §5.2.
+- `rules.py`, `tests/test_submission_blockers.py` and every new log/artifact:
+  **zero** hits (the new logs and artifacts contain no URL at all — the live
+  check log prints paths only, and no gateway host, key shape, `Bearer`,
+  passcode or approval token appears in any of them).
+- `gh` is still not installed in the build environment (`NO_GH`), so the repo
+  description/topics in `docs/repo-metadata.md` remain prepared, not applied.
+
 ---
 
 ## 4. Exit codes
@@ -1797,18 +1953,19 @@ only. The CI run itself produces no local artifact (the polling log
 ```bash
 py -3 -m venv .venv
 ./.venv/Scripts/python.exe -m pip install -r requirements.txt
-./.venv/Scripts/python.exe -m unittest discover -s tests -p "test_*.py" -v   # 365 OK, exit 0
-py -3 -m unittest discover -s tests -p "test_*.py"                            # 232 OK, 133 skipped, exit 0
+./.venv/Scripts/python.exe -m unittest discover -s tests -p "test_*.py" -v   # 373 OK, exit 0
+py -3 -m unittest discover -s tests -p "test_*.py"                            # 238 OK, 135 skipped, exit 0
 ./.venv/Scripts/python.exe volume_test.py --out-dir runs                      # 1000/1000 PASS, 0 failed, exit 0
 ./.venv/Scripts/python.exe adversarial_test.py --out-dir runs                 # 100/100 PASS, 0 failed, exit 0
 ```
 
-(The counts in the comments are for the audit P0/P1 fix build, 2026-12-29:
-332 + 33 new tests = 365, and 115 + 18 new web tests = 133 skipped on plain
-`py -3`. Earlier builds: Phase 4/5 gave 332 / 217 + 115 skipped, the final
-pre-submission fixes build gave 280 / 195 + 85 skipped, the builder-feedback
-build of 2026-12-28 gave 245 / 182 + 63 skipped, and Phase 3 gave 305 / 206 +
-99 skipped, as listed in §1 and §3.1–§3.9, §3.13, §3.15.)
+(The counts in the comments are for the submission-blocker fix build,
+2026-12-30: 365 + 8 new tests = 373, and 133 + 2 new web tests = 135 skipped on
+plain `py -3`. Earlier builds: the audit P0/P1 fix build gave 365 / 232 + 133
+skipped, Phase 4/5 gave 332 / 217 + 115 skipped, the final pre-submission
+fixes build gave 280 / 195 + 85 skipped, the builder-feedback build of
+2026-12-28 gave 245 / 182 + 63 skipped, and Phase 3 gave 305 / 206 + 99
+skipped, as listed in §1 and §3.1–§3.9, §3.13, §3.15, §3.18.)
 
 On Linux/Sprite the same is `python3 -m venv .venv && .venv/bin/python -m pip
 install -r requirements.txt && .venv/bin/python -m unittest discover -s tests -p
@@ -2094,6 +2251,17 @@ on `/try`; two Box uploads. Sanitized outputs:
 | `volume_test_20261229T223415Z.csv` | `a9b6b7c2d45288f347561728e0d5318e63304b9bed4995b099b8d95d3f9cb1d9` (same rows as every prior seed-20261228 run) |
 | `adversarial_test_20261229T223213Z.json` | `cb3dd535e91202feeac6f4d3479fd8d59ffb822c7c0cff4ec0621ecd9ad4c3f9` |
 | `adversarial_test_20261229T223213Z.csv` | `07f98e0859bdfa79fc470f21effec123b0e1d72e5e0c51e5d455d3fdc5d864f0` |
+| `suite_venv_20261230T005747Z.log` | `211be7ca094c61c9ef003e5a9cdd7395743bfb7fe44e9c417fd327e44ecb1ea5` |
+| `suite_py3_20261230T005747Z.log` | `2b290d8ecdbd48c04435a525a4f4b27bc838a980ece9d434079b12e78e4a4002` |
+| `sprite_blockers_tests.log` | `33a7a885095b0eb66ccdfdc67afadac8b692352eb1333f1b55f296d3ef8aea88` |
+| `volume_20261230T005401Z.log` | `30c1865804b5bb2faa5d6e5465a263887ad3edb87c6c420c0feda1959c63b72d` |
+| `adversarial_20261230T005401Z.log` | `f56b0fc575aa3477a86429cadc85da9b315c5855124e307562e67e739d9e5913` |
+| `volume_test_20261230T005611Z.json` | `5cd01368de4e45042e590590e807629e656c35fecad15c305da0c68f24f9e1ca` |
+| `volume_test_20261230T005611Z.csv` | `a9b6b7c2d45288f347561728e0d5318e63304b9bed4995b099b8d95d3f9cb1d9` (same rows as every prior seed-20261228 run) |
+| `adversarial_test_20261230T005742Z.json` | `ae15b96a297b1cb458cfe5145f70c3b05f05992db6ad5273ec7a0da9c7c83e80` |
+| `adversarial_test_20261230T005742Z.csv` | `07f98e0859bdfa79fc470f21effec123b0e1d72e5e0c51e5d455d3fdc5d864f0` (same rows as the audit-build run) |
+| `live_check_blockers.log` | `c7e5f8db46cb661a669a4fcd9e62845d95df258f691c9b980c97a9ff855f70cc` |
+| `secret_scan_blockers.log` | `e9d56226ad9778d57d88a62b98f084595808a8b85a80cabd2b462e5a93325f34` |
 
 The GitHub Actions run `52440548887` has no local artifact; its state is
 verifiable anonymously at
@@ -2107,3 +2275,117 @@ The only local file from polling it is `runs/ci_audit.log` (timestamps and
 The two `*_error.json` artifacts from the 2026-12-26 HTTP 404 attempts are also
 in `runs/` but contain the connector gateway URL, so they are intentionally not
 quoted here or committed.
+
+---
+
+## 9. Appendix — README long history moved here on 2026-12-30
+
+The README was trimmed on 2026-12-30 so it opens with the pitch, judge links, a
+short proof table, validation and honest limits. The long tables and build
+history that used to live there were moved here verbatim; nothing in this
+appendix is new. Current results for the submission-blocker build are in §2.21,
+§3.18–§3.20 and §6; the table rows for earlier builds are also kept in §1.
+
+### 9.1 Old README proof table ("Proof first", 2026-12-29 rows) — moved verbatim
+
+| Proof | Date (UTC) | Live / Offline | Exact result |
+| - | - | - | - |
+| Full suite + harnesses, audit P0/P1 fix build (365 tests) | 2026-12-29 | **Offline** (fake/stub gateways, no live calls) | **365/365 OK**, exit 0 — local venv 680.824 s (0 skipped), plain `py -3` 232 OK + 133 skipped (24.583 s), Sprite `.venv` **365/365 OK** (35.956 s); `volume_test.py` **1000/1000 PASS**, 0 failed, exit 0 (2026-12-29T22:34:15Z); `adversarial_test.py` **100/100 PASS**, 0 failed, exit 0 (22:32:13Z) — `docs/proofs.md` §3.15 |
+| Audit P0/P1 deploy + restart + external live check | 2026-12-29 22:34:54 / 22:43:33 | **Live** Sprite systemd + public GETs | active (running), `MainPID=919`, `NRestarts=0`, `ActiveEnterTimestamp=2026-12-29 22:43:33 UTC`; login 200, `/try` 200, `/static/recorder.js` 200, `/builder` + `/builder/evidence` 303 → login, `/receipt/not-a-real-token.txt` 404; local = Sprite SHA-256 for changed files — `docs/proofs.md` §2.19 |
+| GitHub Actions CI on commit `716efb3` (run `52630766072`) | 2026-12-29 22:48:38–22:49:46 | **Offline** (CI, fake gateways, no secrets/env) | **success** — job "Offline suite + 1000-case harness" (Python 3.12): offline test suite, 1000-case volume harness and new 100-case adversarial harness steps all success; job "Unit tests without the web stack" (Python 3.14) success — `docs/proofs.md` §3.17 |
+| Live E2E #6 — audit P0/P1 fix build, scripted, sanitized | 2026-12-29 22:43–22:51 | **Live** Deepgram + Gemini + Pinecone + Box | **90/90 checks PASS**, exit 0 on attempt 4 (project `ed823ee85cc1`, requests #21–#23; Box zips for #21/#22; receipt PDF 1,496 bytes; client audio 91,998 bytes) — details in §9.3; attempts 1–3: harness expected old missing-unit pricing (UNSURE is now correct), transient Box gateway HTTP 500 `oauth_unreachable` (recovered 22:39:27 UTC), `/try` per-IP 429 after repeated runs (in-memory limiter cleared by restart) — §2.20 |
+| Targeted adversarial proof — 100 cases, Phase 5 (no app code change) | 2026-12-29 | **Offline** (fake/stub gateways, no live calls) | **100/100 PASS**, 0 failed, exit 0 (2026-12-29T03:58:04Z) — double billing 15, Pidgin removal 11, synonyms 11, units 12, expired/replayed links 14, CSRF 12, gateway sanitization 11, audio-share off/on 7, pending-total refusal 7; first harness run 03:54:50Z was 93/100, exit 1 (7 harness expectation mistakes, no app bug; §3.12) |
+| Confusing-BOQ benchmark #3 — Pinecone vs keyword, project-scoped, live Pinecone, 50 made-up phrases vs 50-line made-up BOQ | 2026-12-29 | **Live** Pinecone only (no voice calls; phrases and BOQ are made-up) | **keyword 49/50 hit@1, 50/50 hit@3; Pinecone 50/50 hit@1, 50/50 hit@3**; top-1 agree 48/50, top-3 set agree 30/50; primary line at top-1: keyword 49/50, Pinecone 49/50 — exit 0 on the first attempt (§2.18) |
+| Phase 5 deploy status (no app code changed) | 2026-12-29 | **Live** Sprite systemd (checked, not redeployed) | no code change → **no deploy, no restart**; still `active (running)`, `MainPID=3892`, `NRestarts=0`, `ActiveEnterTimestamp=2026-12-29 03:07:10 UTC`; `app.py`, `store.py`, `rules.py`, `gateway.py`, `pinecone_compare.py` SHA-256 identical local = Sprite |
+| Full automated test suite + 1000-case rerun, Phase 5 (same app code as Phase 4) | 2026-12-29 | **Offline** (fake/stub gateways, no live calls) | **332/332 OK**, exit 0 — local venv (513.479 s), Sprite `.venv` **332/332 OK** (31.920 s); plain `py -3`: 217 OK + 115 web tests skipped (17.582 s), exit 0; `volume_test.py` **1000/1000 PASS**, 0 failed, exit 0 (2026-12-29T04:02:56Z); `adversarial_test.py` **100/100 PASS**, exit 0 (03:58:04Z) |
+| Full automated test suite + 1000-case rerun, Phase 4 code | 2026-12-29 | **Offline** (fake/stub gateways, no live calls) | **332/332 OK**, exit 0 — local venv (459.803 s), Sprite `.venv` **332/332 OK** (34.065 s); plain `py -3`: 217 OK + 115 web tests skipped (11.757 s), exit 0; `volume_test.py` **1000/1000 PASS**, 0 failed, exit 0 (2026-12-29T03:27:45Z) |
+| Confusing-BOQ benchmark — Pinecone vs keyword, project-scoped, live Pinecone | 2026-12-29 | **Live** Pinecone (existing real-voice transcripts, no new voice calls) | **keyword 9/9 hit@1, 9/9 hit@3; Pinecone 8/9 hit@1, 9/9 hit@3**; top-1 agree 4/10, top-3 set agree 9/10; primary line at top-1: keyword 8/9, Pinecone 2/9 — exit 0 on attempt 2 (attempt 1: 10 s upsert gateway timeout, exit 3) |
+| Phase 4 deploy + restart + live check | 2026-12-29 | **Live** Sprite systemd | active, `MainPID=3892`, `NRestarts=0`; external login 200, `/try` 200, `/static/recorder.js` 200, `/builder` + `/builder/evidence` 303 → login; authenticated read-only live check **16/16** (11 evidence records in the live DB, 2 for project `7e6ef9e955c0`) |
+| Full automated test suite + 1000-case rerun, Phase 3 code | 2026-12-29 | **Offline** (fake/stub gateways, no live calls) | **305/305 OK**, exit 0 — local venv (344.311 s), Sprite `.venv` **305/305 OK** (27.814 s); plain `py -3`: 206 OK + 99 web tests skipped (10.338 s), exit 0; `volume_test.py` **1000/1000 PASS**, 0 failed, exit 0 (2026-12-29T02:47:43Z) |
+| Live E2E #5 — financial-correctness + judge-demo build, scripted, sanitized | 2026-12-29 02:32:57–02:33:34 | **Live** Deepgram + Gemini + Pinecone + Box | **83/83 checks PASS**, exit 0 on attempt 3 (project `7e6ef9e955c0`) — details in §9.2; attempt 1 hit a transient 502 on the 2nd voice upload, attempt 2 (82/83) exposed the old sample-clip wording, fixed by a new sample clip |
+| Deploy + restart of the Phase 3 build | 2026-12-29 02:32:39 | **Live** Sprite systemd | active, `MainPID=3427`, `NRestarts=0`; local login 200, external login 200, external `/try` 200, `/static/recorder.js` 200 |
+| Earlier live runs | 2026-12-26/27/28 + 2026-12-29 01:04 | **Live** | TTS kill test **10/10**; real Nigerian voice **8/10**; Pinecone vs keyword (8-line demo BOQ) **9/9 hit@1 and 9/9 hit@3** each, top-1 agree **10/10**; Box folder proof + upload **HTTP 201**; Live E2E #1–#4 (core, Pinecone-first, builder-feedback build **28/28**, pre-submission build **60/60**); SIGKILL recovery → new PID in ~2 s |
+| Users / revenue | 2026-12-28 | Field feedback (role-only, no names) | **10 builders replied, 8 completed approval/rejection, 1 stopped, 1 dashboard-only; stated WTP ₦2,000–15,000/month; zero paying users, zero revenue** |
+
+### 9.2 Live E2E #5 (moved verbatim from README)
+
+**Live E2E #5 (project `7e6ef9e955c0`, sanitized script `runs/e2e_submission.py`, 5 voice calls, 2 Box uploads):**
+- **CSRF:** login sets the `oga_csrf` cookie; the builder page carries the hidden token; a builder POST and a multipart BOQ upload without the token → **403 Security check failed**, nothing changed.
+- CSV BOQ preview (nothing saved) → confirm 5 lines, NGN 3,168,000.00.
+- Request #11 (`case01.m4a`): `MORE_OF_ITEM`, socket outlet 2 extra, NGN 37,000.00, `search_engine=pinecone` no fallback; "Let the client hear the voice note" is **off by default**. Transcript `"we no need sockets again, comot 5"` → `UNSURE`, never sent; action `"We go use five bags less"` → `UNSURE`, unpriced; 5001-char edit → **400**; restored → NGN 37,000.00. Send → resend: old link **410** on GET and POST, both link rows `audio_share=0`.
+- Client page: brand "Chinedu Builders Ltd", transcript and reason hidden, `Your name` required (POST without name → **400**), **no** audio player (route **404**), GET never approves. Approve as "Ada Client" → receipts `.txt`/`.pdf` (1,471 bytes), Box zip `oga-said-7e6ef9e955c0-request-11-approved.zip` (file id `2685298603124`), replay **410**; edit and resend after approval → refused.
+- Request #12 (`case05.m4a`): `MORE_OF_ITEM`, floor tiles 15 extra, NGN 247,500.00. Removal action / `"comot 5 floor tiles again"` → `UNSURE`; `"tiles"` 45 total → `UNSURE` (matches lines 2 and 3); non-shown pick → **400**; pick "Floor tiles 600x600" → excess 5 = NGN 82,500.00. "make it 10 total" → `IN_SCOPE`, NGN 0.00, not sendable; "12 total" → `MORE_OF_ITEM`, excess 2 = NGN 37,000.00. **Send with audio sharing on** → sent page and card say the client can play the voice note; client page shows "Voice note (optional)", `/approve/<link>/audio` → **200** `audio/mp4` 91,998 bytes; GET never approves. Approve as "Ada Client" → Box zip `oga-said-7e6ef9e955c0-request-12-approved.zip` (file id `2685301125034`).
+- **Pending-total + stale price (the double-billing fix, live):** Request #13 (`case01.m4a`) edited to "12 total" → `MORE_OF_ITEM` excess 2 = NGN 37,000.00, draft. Its send while #12 was waiting → **409 Send refused** ("request #12 is already waiting for the client's decision on BOQ line 1; only one total-quantity request per BOQ line can be waiting at a time"). After #12 was approved (extras 2 → 4), sending #13 → **409 Price changed** ("was NGN 37,000.00, now NGN 0.00"), nothing sent, draft refreshed to `IN_SCOPE` NGN 0.00 ("within the covered quantity 12 (BOQ 8 + approved extras 4)"), kept as draft, no link, not sendable. Final dashboard: **Original BOQ 3,168,000.00 + Approved Extras 74,000.00 = New Contract Sum 3,242,000.00**.
+- Public `/try`: upload `case05.m4a` → `MORE_OF_ITEM`, NGN 270,000.00, plain words, client-card and receipt previews, no internal codes, no cookies, DB row counts unchanged, temp dir empty. **Sample button** (new clip) → `MORE_OF_ITEM`, line 2 Floor tiles 600x600, **NGN 270,000.00**, client-card preview ("Sample Builders Ltd (demo)") and receipt preview ("Name supplied by link holder: Sample Client (made-up)", "Amount: NGN 270,000.00"), no cookie, nothing saved.
+
+Attempt 1 of E2E #5 (project `b8f9d907a3f2`) passed 48/49 checks up to request 7's approval and Box upload (file id `2685287540680`), then the 2nd voice upload returned **502** (transient gateway error; no product change). Attempt 2 (project `c213079dc420`) passed **82/83**: the only failure was `try_sample_result` — live Deepgram transcribed the old sample clip as "We need 15 boxes of floor tiles for the living room." and Gemini read the quantity type as unclear, so the demo showed "not clear enough to price safely", no price and no previews. Fixed by replacing `static/sample-voice.wav` with a clip that says "Client wants fifteen extra boxes of floor tiles for the living room." (same Windows SAPI TTS, regenerated by `tools/make_audio.ps1`), updating the `/try` copy and the tests; attempt 3 passed 83/83.
+
+### 9.3 Live E2E #6 (moved verbatim from README)
+
+**Live E2E #6 (audit P0/P1 fix build, project `ed823ee85cc1`, sanitized script `runs/e2e_submission.py`, 5 voice calls, 2 Box uploads; 90/90 checks PASS, exit 0, 2026-12-29 22:43–22:51 UTC):**
+- **Missing unit is never priced (live):** request #21 (`case01.m4a`) — live Gemini extracted `unit: null` for "add two sockets", so the new rule returned `UNSURE` ("no unit was said but BOQ line 1 is priced per 'no' … units are never auto-converted"), no amount, not sendable; send refused **409**. Editing the unit to blank stayed `UNSURE` + send **409**; editing the unit to `tonnes` → `UNSURE unit mismatch`; confirming the unit as `pieces` → `MORE_OF_ITEM`, 2 extra sockets, **NGN 37,000.00**, sendable. (Before this build the missing unit was assumed equal to the BOQ unit and priced silently — that is the audit P0/P1 this fixes.)
+- Request #21 continued: removal transcript / action wording → `UNSURE` (never priced), restore → NGN 37,000.00; send / resend (old link **410** on GET and POST); approve as "Ada Client" → page and receipt say **"Name supplied by link holder: Ada Client (typed on this page; not verified)"** and never "Decided by:"; `.txt` and `.pdf` receipts **200** (PDF **1,496 bytes**), Box zip `oga-said-ed823ee85cc1-request-21-approved.zip` (file id `2686874910176`); replay **410**; edit/resend after approval refused.
+- Request #22 (`case05.m4a`): live extraction `unit: box` → `MORE_OF_ITEM`, 15 extra floor tiles, **NGN 247,500.00**; unit confirm edit keeps the price; removal wording / `"comot 5 floor tiles again"` → `UNSURE`; `"tiles"` 45 total → `UNSURE` (2 lines), pick "Floor tiles 600x600" → excess 5 = **NGN 82,500.00**; "make it 10 total" → `IN_SCOPE` NGN 0.00, not sendable; "12 total" → excess 2 = NGN 37,000.00. Send with audio sharing on; `/approve/<link>/audio` **200** `audio/mp4` **91,998 bytes**; GET never approves; approve as "Ada Client" → Box zip `oga-said-ed823ee85cc1-request-22-approved.zip` (file id `2686876703222`).
+- **Duplicate upload protection (live):** uploading `case01.m4a` again in the same project → **409 Duplicate voice note** page ("This voice note was already uploaded", "Nothing new was created: this voice note is already in this project as request #21", "Upload anyway as separate work"), no new row, no live call. The explicit override created request #23 (same recording, separate work); edited to "12 total" → `MORE_OF_ITEM`, excess 2 = NGN 37,000.00. Its send while #22 was waiting → **409 Send refused** (one waiting total-quantity request per BOQ line); after #22 was approved (extras 2 → 4), sending #23 → **409 Price changed** ("was NGN 37,000.00, now NGN 0.00"), draft refreshed to `IN_SCOPE` ("within the covered quantity 12 (BOQ 8 + approved extras 4)"), nothing sent, no link. Final dashboard: **Original BOQ 3,168,000.00 + Approved Extras 74,000.00 = New Contract Sum 3,242,000.00**.
+- **Public `/try` transparency (live):** page carries "What this demo runs live: …", "no Pinecone search, no Box evidence upload, no real approval link and no real receipt", and the builder-workflow note; `case05.m4a` upload → `MORE_OF_ITEM` **NGN 270,000.00** with the result footer "Demo used: Deepgram + Gemini + keyword search + code rules + previews only. Not used here: Pinecone, Box, real approval links or receipts."; sample button → `MORE_OF_ITEM`, line 2 Floor tiles 600x600, **NGN 270,000.00**, previews "Name supplied by link holder: Sample Client (made-up)"; no cookies; DB counts unchanged (13 / 23 / 77 / 24) and `/try` temp dir empty.
+- Errata for E2E #6 (no app change between attempts): attempt 1 **15/16**, blocker `request1_more_of_item` — the script still expected the old silent pricing of a missing unit (app returned the new `UNSURE`, which is correct); script updated to assert UNSURE + builder unit confirmation. Attempt 2 **85/90** — 5 checks cascaded from Box evidence uploads failing with gateway **HTTP 500 `oauth_unreachable`** (transient Sprites Box connector outage; probe recovered at 22:39:27 UTC; `evidence.py`/`gateway.py` unchanged). Attempt 3 **89/90** — `try_sample_result` got **429** because repeated E2E runs from `127.0.0.1` used up the in-memory `/try` demo limit (3 per hour per visitor); the service was restarted at 22:43:33 UTC (final state) and attempt 4 passed **90/90**.
+
+### 9.4 Lower-priority proof: 1000 stubbed cases (moved verbatim from README)
+
+- **1000 stubbed cases — 1000/1000 PASS, 0 failed, exit 0** (`volume_test.py`, 2026-12-29T02:47:43Z, seed 20261228, rerun on the final code): rules `R 300`, matching `M 110`, kobo `K 120`, security/links `S 130`, auth/isolation `A 160`, injection/XSS `I 120`, pipeline/UI `P 60`. Deterministic stubbed cases (fake voice/evidence/Pinecone, real FastAPI + SQLite on 127.0.0.1): **no live API calls**, so this is not live-voice accuracy.
+- Phase 5 rerun on the same code: **1000/1000 PASS, 0 failed, exit 0** (2026-12-29T04:02:56Z, seed 20261228; R 300, M 110, K 120, S 130, A 160, I 120, P 60).
+- Audit P0/P1 fix build rerun: **1000/1000 PASS, 0 failed, exit 0** (2026-12-29T22:34:15Z, seed 20261228; same category counts) and `adversarial_test.py` **100/100 PASS, 0 failed, exit 0** (2026-12-29T22:32:13Z; D 15, P 11, S 11, U 12, L 14, C 12, G 11, A 7, T 7).
+- Earlier runs (2026-12-27 23:26Z, 2026-12-28 01:36Z, 2026-12-29 01:19Z, 02:25Z, 02:47Z and 03:27Z) were also 1000/1000 PASS, exit 0. Phase 5's targeted 100-case adversarial proof is separate: `adversarial_test.py`, **100/100 PASS, exit 0** (see §3.12).
+
+### 9.5 What changed in the earlier builds (moved verbatim from README)
+
+#### What changed in the Phase 5 proof build (2026-12-29)
+
+1. **100-case adversarial proof** — new standalone offline harness `adversarial_test.py` (imports the `volume_test.py` harness; real FastAPI + SQLite on 127.0.0.1, fake voice/evidence/Pinecone, no live calls, no env vars). Exactly 100 unique cases: double billing / concurrent drafts (15), Pidgin removal (11), synonyms / trade slang (11), units (12), expired / replayed links (14), CSRF (12), gateway sanitization (11), audio-share off / on (7), pending-total refusal incl. a two-connection threading race (7). Result: **100/100 PASS, exit 0** (§3.12).
+2. **50-phrase confusing-BOQ benchmark (#3)** — new made-up fixtures `tests/boq-phrases-50.csv` (50 near-duplicate lines), `tests/boq-phrases-50-cases.json` (50 made-up text phrases, hand-written extractions, labelled `"made_up": true`; no voice recordings) and `tests/boq-phrases-50-targets.csv` (target lines + primary per phrase), run live project-scoped on the Pinecone index (`bench-phrases-50-20261229`). Result: keyword 49/50 hit@1, 50/50 hit@3; Pinecone 50/50 hit@1, 50/50 hit@3; primary at top-1 49/50 each; exact per-case table and honest verdict in §2.18.
+3. **No app code changed** — the harness found no app bug (the seven failures in its first run were harness expectation mistakes). `app.py`, `store.py`, `rules.py`, `gateway.py`, `pinecone_compare.py` are byte-identical to the Phase 4 deploy, so the Sprite was **not redeployed or restarted** (still `MainPID=3892`, `NRestarts=0`). Only the new proof files and the docs were committed.
+4. **README + proofs updated** with exact live/offline labels, pass/fail counts, exit codes, reproduction commands and artifact hashes; secret scan of the changed files and new logs is clean (§3.14).
+
+#### What changed in the audit P0/P1 fix build (2026-12-29, later)
+
+1. **Missing unit is never priced** — when the note gives no unit but the matched BOQ line has one, the decision is `UNSURE` with no amount and `sendable=false`; the builder must confirm the unit. Units are never auto-converted (tonnes/bags/pieces/kg vs the BOQ unit still goes to `UNSURE unit mismatch`).
+2. **Transcript removal wording overrides a positive extracted action** — remove/removal, drop, replace, swap, take out/take off, change, deduct, leave out (also `comot`) in the raw transcript → `UNSURE`, unpriced, not sendable. Negations ("do not remove/change/drop/take out") stay priced, and SQL-looking text (`DROP TABLE ...`, `DELETE FROM ...`) is data, never a deduction word.
+3. **Duplicate voice-note upload protection** — every upload gets a per-project audio fingerprint (SHA-256 of the audio bytes) plus a hidden per-form idempotency key. Re-submitting the same form/key returns the same request; the same audio in the same project shows a **409 warning page** naming the existing request and making no live call and no new row; the builder can explicitly "Upload anyway as separate work" (one-use pending token, row marked `duplicate_override=1`). The check and insert run inside one `BEGIN IMMEDIATE` transaction (plus a partial unique index on project + idempotency key), so concurrent duplicates create exactly one request. Different audio in the same project, and the same audio in a different project, are still allowed.
+4. **Streaming body limit before multipart parsing** — a pure ASGI middleware counts request-body chunks before FastAPI parses anything: a `Content-Length` over the limit is refused immediately and a `Transfer-Encoding: chunked` upload with no `Content-Length` is refused with **413** as soon as it passes the limit (25 MB builder, 6 MB `/try`), with the same security headers and "Nothing was saved." page. No route, hook or DB write runs.
+5. **Receipts expire after the decision + honest wording** — `/receipt/<token>.txt|.pdf` downloads answer **410 Receipt expired** 72 hours after `decided_at` (available up to and including the 72-hour mark; still **409** before a decision, **404** for an invalid token). Receipts, the approval-recorded page and the builder card now say **"Name supplied by link holder"** (typed on the approval page, not verified) instead of "Decided by".
+6. **Transparency on `/try` and README** — the demo page and result state exactly what runs live there (Deepgram + Gemini + keyword search + code rules + previews only; no Pinecone, no Box, no real approval link/receipt) and how the builder workflow differs (Pinecone-first suggestions, Box evidence, real single-use links). Added the "Judge in 30 seconds" section. The working demo is unchanged: the sample clip still prices at NGN 270,000.00.
+7. **CI runs the adversarial harness** — `.github/workflows/tests.yml` now runs `python adversarial_test.py --out-dir runs` after the 1000-case volume harness in the offline-tests job.
+8. **Regression tests** — new `tests/test_audit_fixes.py` covers every item above (rules, store migration, web flows, concurrent duplicate uploads, raw chunked 413, receipt TTL, wording, `/try` copy, CI workflow, README).
+9. **Exact results (2026-12-29, that build)** — offline: full suite **365/365 OK** (local venv 680.824 s; plain `py -3` 232 OK + 133 skipped; Sprite 365/365 OK 35.956 s), `volume_test.py` **1000/1000 PASS** (exit 0, 22:34:15Z), `adversarial_test.py` **100/100 PASS** (exit 0, 22:32:13Z); live: deployed and restarted on Sprite (`MainPID=919`, `NRestarts=0`, `2026-12-29 22:43:33 UTC`), external GETs 200/200/200/303/303/404, **Live E2E #6 90/90 checks PASS** (exit 0, project `ed823ee85cc1`, Deepgram + Gemini + Pinecone + Box); CI run `52630766072` on the pushed commit **success** (both jobs, including the new adversarial step). Full tables, errata and hashes: §2.19, §2.20, §3.15–§3.17.
+
+#### What changed in the Phase 4 build (2026-12-29)
+
+1. **GitHub Actions tests workflow** — `.github/workflows/tests.yml` runs the full offline suite (real FastAPI + SQLite, fake gateways) **and** the 1000-case harness on Python 3.12 with `requirements.txt`, plus a no-install unit pass (web classes skip) on Python 3.14. No secrets, no gateway env vars: CI uses fakes only.
+2. **Repo metadata + updated AGENTS.md** — `AGENTS.md` keeps the original PRODUCT and RULES word for word and now describes the built flow, where things live, and the pre-commit checks. The repo description and 18 topics are prepared in `docs/repo-metadata.md`; the build environment has no `gh` CLI or GitHub credentials, so the owner applies them (the doc has the exact command and the verify step).
+3. **Pending approvals on the dashboard** — the project page lists every sent request still waiting for a client decision: what it is, quantity, amount, whether the link is still open or expired (72 h), and the total waiting. The approval link/token is never stored in plain form or shown; an expired row points to the request page's Resend button. The home page shows the pending count per project. Opening a link (GET) still never approves. At live-check time every sent request on the live DB had already been decided, so the live check saw the empty state (0 pending); the list, totals, expiry flag and resend flow are covered by the offline web tests (8 tests in `tests/test_phase4.py`).
+4. **Box evidence search, builder-only** — `/builder/evidence` lists the evidence records saved when Box uploads ran (project, client name, decision, what, decided time in UTC, amount, Box file name + file id or the sanitized failure reason) and filters by project (exact), client name (contains, any case) and decision date range (inclusive, UTC). It searches a copy of the app's own SQLite records and says so on the page — it does not call Box live. Anonymous visitors are redirected to login; bad filters get 400/404; all text is escaped.
+5. **Confusing-BOQ Pinecone vs keyword benchmark** — `pinecone_compare.py` learned explicit target lines (`--targets-csv`), project-scoped documents (`--project-id`) and primary-line hit@1; benchmark #2 uses a 20-line near-duplicate made-up BOQ and the same 10 real-voice transcripts. Exact results and caveats in §2.16.
+6. **Global pitch** — this README now opens with the general problem (small builders everywhere) and the Nigerian site proof, and keeps the role-only validation wording exactly unchanged. (Reworded on 2026-12-30: "tested with real Nigerian site voice notes (8/10)", no pilot.)
+
+#### What changed in the financial-correctness + judge-demo build (Phase 3, 2026-12-29)
+
+1. **Total-quantity drafts can never bill twice** — the price is recomputed against the approved extras (BOQ qty + approved extra qty per line) **in the same DB transaction** when the builder sends and again when the client approves. If the amount changed, the send is refused (**409 Price changed**, nothing sent) and the draft is updated for the builder to re-check and resend; the approval is refused (**409 Not approved — the price changed**, nothing approved, nothing charged), the link is cancelled and the request goes back to draft. Only **one pending total-quantity request per BOQ line** can wait for a client decision at a time (a second send → **409 Send refused**); a rejected or expired request frees the slot. Edit, pick, price, resend and send after a decision are refused.
+2. **Gateway errors are sanitized everywhere** — no connector URL, internal address, connection id, bearer/API key or provider response body reaches a page, a DB row or a log line (`[gateway]`, `[address]`, `[connection]`, `[redacted]` placeholders, ≤ 300 chars). Pinecone fallback reasons and Box evidence errors are stored masked too.
+3. **More removal phrases → `UNSURE`, never charged** — "We go use five bags less", "Forget the five bags of cement", "Make we no buy that five bags cement", "Oga say we no add two sockets again" count as deduction wording in **both** the extracted action and the raw transcript: `UNSURE`, no amount, not sendable.
+4. **Public `/try` sample button + previews** — "Use the sample voice note" runs a built-in synthetic clip (`static/sample-voice.wav`: a client asks for fifteen extra boxes of floor tiles for the living room; the clip says "extra" so the live extractor prices it as an addition rather than an unclear quantity), shows the decision in plain words (no internal codes or raw timestamps), a preview of the client approval card and a preview of the receipt the client would get. Nothing is saved or sent.
+5. **Client audio sharing is the builder's choice** — checkbox on the send form ("Let the client hear the voice note (optional)"), **off by default**, stated clearly on the sent and decided cards; the client page shows the player only when the builder chose on, `/approve/<link>/audio` answers **404** otherwise, and the written transcript is never shown.
+6. **CSRF tokens on builder POSTs** — every builder POST (multipart uploads, send, resend, logout, edits, picks, pricing) needs the per-session token that matches the `oga_csrf` cookie; missing, wrong or another session's token → **403 Security check failed**, nothing changed. Client approval links, receipts and `/try` need no token.
+7. **Pinecone wording** — search returns BOQ **suggestions** (top 3); code rules decide the match and the price. Validation wording kept exactly: 10 builders replied, 8 completed approval/rejection, 1 stopped, 1 dashboard-only, WTP stated, zero paying users/revenue.
+
+#### What changed in the final pre-submission build (Phase 2, 2026-12-29)
+
+1. **No double billing** — approved extras count toward the covered quantity (BOQ qty + approved extra qty per line, cumulative). 8 contracted sockets + 2 approved extra + "make it 10 total" → `IN_SCOPE`, NGN 0.00; "12 total" charges only the 2 over 10.
+2. **Matching** — "box floor tile" matches "Floor tiles 600x600"; "6 inch blocks" matches "Six inch sandcrete blocks" (packaging words stripped, number words and Pidgin/trade aliases handled).
+3. **Removal / Pidgin wording** — "we no need cement again, comot 5", "return 5 bags", "do not add", "stop adding" in the **action or the transcript** → `UNSURE` deduction prompt, never priced as extra.
+4. **Units** — pieces/pc/pcs/nos/no/num/number/each/unit accepted for countable BOQ items; a true mismatch (bag vs trip, box, kg, length, piece) stays `UNSURE`.
+5. **Builder correction** — edit quantity/type/unit/action **and transcript** (≤ 5000 chars) on a draft and re-check; pick one of the shown top-3 BOQ lines ("Use this line"); custom rate + rework/chasing fee for `NEW_ITEM`. Every correction re-runs code rules and stays a draft — **never auto-sent**.
+6. **Public Try demo** (`/try`, no passcode) — same voice pipeline and code rules against a sample made-up BOQ; nothing saved or sent; limits 3 tries/hour/visitor, 30/hour in total, 5 MB per file, 413 on oversized uploads, **429** when limited.
+7. **Client approval page** — builder/company name as the brand, client must enter a name (1–100 chars) before Approve/Reject, raw transcript and internal reason hidden, optional voice-note playback (`/approve/<link>/audio`), 72 h single-use link.
+8. **Resend + retry** — resend creates a new link and cancels the old one (old link 410); failed/not-configured Box evidence can be retried after the decision without changing it.
+9. **Limits** — login blocked for 15 min after 10 wrong passcodes (right-most `X-Forwarded-For` used), request body limit 25 MB → 413, BOQ/audio upload limits, `Secure` cookie flag behind HTTPS.
+10. **Kept from the builder-feedback build** — hold-to-record voice note (upload fallback), CSV/XLSX BOQ preview+confirm, WhatsApp share link, branded text + PDF receipts after the decision, and Original BOQ + Approved Extras = New Contract Sum.
