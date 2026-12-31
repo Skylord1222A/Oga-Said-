@@ -68,6 +68,15 @@ voice E2E or `/try` POST was run on this build (rules-only change; the new
 rules are proven offline and by the Sprite suite). Note: the Sprite VM clock
 was about 7 minutes behind the local Windows clock at that time (restart at
 Sprite 00:58:04 UTC = local ~01:05 UTC).
+The **cold boot verification** (2026-12-31 local UTC; no code change, commit
+`fe2a0dc`) cold-stopped the Sprite through the official Sprites 2 lifecycle
+API (`POST /v1/sprites/fierce-amber-dragon/stop {"cold":true}` → status
+`cold`) and started it again (`POST /start` → `vm from=stopped`, new boot);
+systemd started the enabled `oga-said.service` by itself on the new boot (no
+manual service start), the first 15-second poll returned 200 on `/try` and
+`/builder/login` (downtime 8 s from stop completion, 10 s from stop request),
+and the read-only GET live check passed (§2.22). The Sprite VM clock was
+again about 7 minutes behind the local Windows clock.
 
 Raw artifacts live in the git-ignored `runs/` directory; their SHA-256 hashes
 are listed at the end so copies can be checked.
@@ -154,7 +163,7 @@ are listed at the end so copies can be checked.
 | Deploy + restart of the submission-blocker fix build + external live check | 2026-12-30 00:58:04 UTC restart (Sprite clock; local ~01:05 UTC), 01:05:32 UTC GETs | Live (deploy + read-only GETs) | active (running), `MainPID=1351`, `NRestarts=0`, `ActiveEnterTimestamp=Wed 2026-12-30 00:58:04 UTC`; login 200, `/try` 200, `/static/recorder.js` 200, `/builder` + `/builder/evidence` 303 → login, `/receipt/not-a-real-token.txt` 404; 6/6 `/try` transparency markers; local = Sprite SHA-256 (§2.21) | — |
 | Secret/private-file scan (submission-blocker fix build) | 2026-12-30 | Offline | clean (see §3.19) | — |
 | GitHub Actions run for push `e3da22c` (submission-blocker fix build, `.github/workflows/tests.yml`) | 2026-12-30 01:01:04–01:02:20 UTC | GitHub-hosted runner (offline tests) | run `52650835393` **completed / success** — both jobs success: Python 3.14 pure-stdlib unit tests, and Python 3.12 offline suite (373 tests) + 1000-case volume + 100-case adversarial harness | 0 (run conclusion: success) |
-| Cold boot (Sprite reboot) | — | — | **not tested** | — |
+| Cold boot verified 31 Dec 2026 — Sprite cold stop/start via the official Sprites API, commit `fe2a0dc` (no code change) | 2026-12-31 01:49:56–01:52:00 UTC local clock (WAT 02:49:56–02:52:00); stop 01:50:31–01:50:33 UTC, start 01:50:37–01:50:40 UTC | Live (Sprites 2 lifecycle API + public read-only GETs) | **PASS** — `stop {"cold":true}` → `stopped/cold`, `start` → `vm from=stopped` (new boot); first 200 `/try` 01:50:41 UTC, `/builder/login` 01:50:42 UTC; **downtime 8 s from stop completion** (10 s from stop request); `oga-said.service` started itself on boot — active (running), enabled, `MainPID=30` (before 1351), `NRestarts=0`, `ActiveEnterTimestamp=2026-12-31 01:43:27 UTC` Sprite clock (1 s after boot 01:43:26); no manual service start; safe GET check 6/6 URLs as expected, `/try` 6/6 transparency markers, sample flow present; nothing deleted, no client approval, no data changed (§2.22) | — |
 
 ---
 
@@ -308,7 +317,8 @@ near-duplicate BOQ to try to break the ceiling.
   `NRestarts=1`); local login 200, wrong passcode 401, external login 200.
 - **Manual restart:** `systemctl restart oga-said.service` → PID 1477, active,
   local + external login 200.
-- **Cold boot was NOT tested** (the Sprite was not rebooted).
+- **Cold boot was NOT tested at this point** (the Sprite was not rebooted
+  then; cold boot was verified later, on 2026-12-31, in §2.22).
 
 ### 2.7 Stage 2 deploy — Pinecone first with keyword fallback — 2026-12-27 22:38:03, Live
 
@@ -1119,6 +1129,55 @@ try_post: not posted (GET-only check; no live voice call made)
 No live voice E2E and no `/try` POST were run on this build; the new removal
 phrases and the 20× large-quantity rule are covered by the offline suite,
 both harnesses and the Sprite suite only.
+
+---
+
+### 2.22 Cold boot verification — 2026-12-31 01:49:56–01:52:00 UTC local clock (WAT 02:49:56–02:52:00), Live (Sprites API + read-only GETs)
+
+Scope: cold boot verification only, **no code change**. Repo proof before
+anything was run: folder `C:\Users\hp\qoder work\oga-said`, HEAD
+`fe2a0dc6cc77ffe6cc29d677eff92262511cf10a`, clean working tree, remote
+`refs/heads/main` = `fe2a0dc6cc77ffe6cc29d677eff92262511cf10a`. The only local
+files added were git-ignored `runs/` logs and the check script
+(`runs/coldboot_verify.py`). No app file, deploy file or config was changed
+by this verification.
+
+All times below are the **local Windows clock in UTC**, with WAT = UTC+1.
+The Sprite VM clock was again about 7 minutes behind local (local 01:50:40
+UTC ≈ Sprite 01:43:26–28 UTC), so the pre/post systemd timestamps are quoted
+on the Sprite clock and labelled.
+
+| Item | Value |
+| - | - |
+| Method | Official Sprites 2 lifecycle API through the official `sprite api` CLI (uses its own stored auth; no credential printed). Installed `sprite` CLI is 2026-11-03 (legacy, no stop/start subcommand) and `flyctl` is not installed here. `POST /v1/sprites/fierce-amber-dragon/stop` with body `{"cold":true}` (this Sprite is `backend: sprites_2`, `url_settings.auth: public`, service `http` on port 8080 `restart: always`), then `POST /v1/sprites/fierce-amber-dragon/start`. No `destroy`, no `checkpoint`, no `restore`. |
+| Pre-restart state (Sprite clock, from `sprite exec` at local 01:49:39 UTC) | `ActiveState=active`, `SubState=running`, `MainPID=1351`, `NRestarts=0`, `ActiveEnterTimestamp=Wed 2026-12-30 00:58:04 UTC`, `FragmentPath=/etc/systemd/system/oga-said.service`, `enabled`; PID 1 `/sbin/init` started `Tue Dec 29 10:45:38 2026`, `uptime -p` = up 1 day, 14 hours, 56 minutes |
+| Pre-restart live check (local clock) | `GET /try` → **200** at 01:49:56 UTC (02:49:56 WAT), 2.47 s, 4,132 bytes, 6/6 `/try` transparency markers + sample form present; `GET /builder/login` → **200** at 01:49:57 UTC (02:49:57 WAT), 0.77 s, 1,886 bytes |
+| Stop requested | 01:50:31 UTC (02:50:31 WAT) |
+| Stop result | Stream `sprite_status: stopping` → `sprite_stopped: status=stopped, mode=cold`; `HTTP_CODE=200 time_total=1.697796`; done 01:50:33 UTC (02:50:33 WAT). Status GET at 01:50:37 UTC returned `status: cold` |
+| Start requested | 01:50:37 UTC (02:50:37 WAT) |
+| Start result | `vm from=stopped`, `vm.id=s2-H9sb8qjcnXXx8IJnUT_zfG`, `vm.started_at=1798681406664` (= 2026-12-31 01:43:26 UTC Sprite clock, a new VM boot; the old boot was 2026-12-29 10:45:38 UTC), `vm.status=running`, then `sprite_status: running`; done 01:50:40 UTC (02:50:40 WAT) |
+| Polling | Local script polled every 15 s. **Poll 01** at 01:50:40 UTC (02:50:40 WAT): `/try` = 200 (0.98 s, 4,132 bytes), `/builder/login` = 200 (0.73 s, 1,886 bytes). Both were already 200 on this first poll, so no further polls were needed |
+| First 200 recorded | `/try` at **01:50:41 UTC (02:50:41 WAT)**; `/builder/login` at **01:50:42 UTC (02:50:42 WAT)** |
+| Downtime | **8 seconds from stop completion** (01:50:33 UTC) to first 200 (01:50:41 UTC); 10 seconds from stop request (01:50:31 UTC) to first 200 |
+| `MainPID` before → after | **1351 → 30** |
+| `NRestarts` | **0** before and **0** after (no crash-restart; the unit started once on the new boot) |
+| Start time after boot | `ActiveEnterTimestamp=Thu 2026-12-31 01:43:27 UTC` and `ExecMainStartTimestamp=Thu 2026-12-31 01:43:27 UTC` (Sprite clock) — 1 second after boot 01:43:26; `ActiveEnterTimestampMonotonic=1096775`; `SubState=running`, `ActiveState=active`, `enabled`; journal: `python[30] INFO: Started server process [30]`, `Application startup complete.`, `Uvicorn running on http://0.0.0.0:8080` at 01:43:28+00:00 (Sprite clock). Re-checked at local 01:52:15 UTC (Sprite 01:45:04): `MainPID=30`, `NRestarts=0`, uptime 1 minute |
+| Manual service start? | **No** — no `systemctl start/restart/stop/enable` was run at any point; only read-only `systemctl show`, `is-enabled`, `is-active`, `journalctl`. systemd started the enabled unit by itself on boot |
+| Recovery needed? | No — the service did not fail to restart |
+| Safe GET live check (local 01:51:55–01:52:00 UTC; WAT 02:51:55–02:52:00; GET only, no cookies, no secrets) | `GET /try` → **200** (01:51:56 UTC); `GET /builder/login` → **200** (01:51:57 UTC; passcode=2, form=1); `GET /static/recorder.js` → **200** (01:51:58 UTC, 5,394 bytes); `GET /builder` → **303** redirect `/builder/login` (01:51:59 UTC); `GET /builder/evidence` → **303** redirect `/builder/login` (01:51:59 UTC); `GET /receipt/not-a-real-token.txt` → **404** (01:52:00 UTC); RESULT: PASS |
+| `/try` sample flow markers | "Use the sample voice note" button = 1, hidden `sample=1` = 1, `action='/try'` = 2, "sample BOQ" = 2, forms = 2; transparency markers 6/6 ("What this demo runs live:", "no Pinecone search", "no Box evidence upload", "no real approval", "Pinecone-first BOQ search", "single-use 72-hour client approval links") |
+| Not done | Sample POST not submitted (GET-only check; no live voice call made, nothing saved); no client approval sent; no data changed |
+| Nothing deleted | No Sprite delete, no checkpoint/restore, no connector or secret touched; `/home/sprite/.config/oga-said/service.env` still present (0600, 482 bytes, mtime Dec 27 22:23); `/home/sprite/oga-said/rules.py` SHA-256 `d34af99603e9b578c1618ae6b017d71e652e2be6a2081a3a5ff778a9c314af15` (same as deployed, §2.21); `README.md` present |
+| Log hashes (SHA-256) | `runs/coldboot_20261231.log` `5ea2fbed68384d0b20f24c425bb6633c5c137ad27eb7619a97b72a15b546aee9`; `runs/live_check_coldboot.log` `31c83002d06c34505c76891009619f561c0737cb7908b0171e7c1ac019617c33`; `runs/coldboot_verify.py` `0039bf412bc1633c37e494a2c354c2e6d737989ec9db1947a4d8e31d0bc3faaf` |
+| Secrets in this section | None — no passcode, cookie, approval token, gateway URL or connection id appears in this section or the logs above |
+
+**Result: PASS — cold boot verified 31 Dec 2026.** Sprite cold stop/start
+through the official Sprites API; downtime 8 seconds from stop completion
+(10 s from stop request); systemd `oga-said` started itself on boot (MainPID
+1351 → 30, `NRestarts=0`, enabled, active 1 s after boot); `/try` and
+`/builder/login` returned 200 on the first poll and again in the safe GET
+check; no manual service start; nothing deleted; no client approval sent; no
+data changed.
 
 ---
 
@@ -2286,6 +2345,9 @@ on `/try`; two Box uploads. Sanitized outputs:
 | `live_check_blockers.log` | `c7e5f8db46cb661a669a4fcd9e62845d95df258f691c9b980c97a9ff855f70cc` |
 | `secret_scan_blockers.log` | `e9d56226ad9778d57d88a62b98f084595808a8b85a80cabd2b462e5a93325f34` |
 | `ci_blockers.log` | `81f435b31bb5ddb6adc268f6f55695076df3968581a452029d33ea00c46a57f3` |
+| `coldboot_20261231.log` (cold boot verification, §2.22) | `5ea2fbed68384d0b20f24c425bb6633c5c137ad27eb7619a97b72a15b546aee9` |
+| `live_check_coldboot.log` (safe GET check after cold boot, §2.22) | `31c83002d06c34505c76891009619f561c0737cb7908b0171e7c1ac019617c33` |
+| `coldboot_verify.py` (verification script, not app code, §2.22) | `0039bf412bc1633c37e494a2c354c2e6d737989ec9db1947a4d8e31d0bc3faaf` |
 
 The GitHub Actions run `52440548887` has no local artifact; its state is
 verifiable anonymously at
