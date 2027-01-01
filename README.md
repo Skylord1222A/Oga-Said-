@@ -97,6 +97,7 @@ Full tables, errata, artifacts and reproduction steps: [`docs/proofs.md`](docs/p
 - **The evidence search reads the app's saved records**, not Box itself: it finds what was uploaded (file name, file id, status) and the sanitized failure reason when an upload failed; it does not browse the Box folder.
 - **Receipts are plain** (stdlib text + ASCII-only PDF, no logo); **WhatsApp share** only opens the `wa.me` composer; **custom rates/fees** are entered by the builder.
 - **Private data is not in this repo**: real recordings, SQLite data, uploads, `runs/`, gateway URLs, folder settings and the passcode are excluded.
+- Quantities more than 20× the BOQ line quantity are held as UNSURE and cannot currently be confirmed in the app; split very large extras into smaller requests.
 
 ## Tech, repo map, reproduce (last)
 
